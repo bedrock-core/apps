@@ -16,7 +16,7 @@ export function GuideFooterButton({ edge, ...props }: ButtonProps & { edge: stri
     : { type: 'REPLACE', payload: { name: edge } } }) });
 }
 
-export function GuideIndexLink({ pageId, ...props }: LinkLayoutProps & { pageId: PageId }): JSX.Element {
+export function GuideIndexLink({ pageId, ...props }: Omit<LinkLayoutProps, 'onPress'> & { pageId: PageId }): JSX.Element {
   const textures = theme.components.button.variants.transparent.textures;
 
   return Link({ ...props, background: textures.default, backgroundHover: textures.hover,

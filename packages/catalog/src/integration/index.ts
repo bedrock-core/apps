@@ -8,7 +8,7 @@ export { MAIN as CATALOG_PAGE_AREA } from '../frame';
 export { addonPageReference, isAddonPageReference, pages, pageTargeted, CatalogPagesService } from './pages';
 export type { AddonPageReference, PageTarget, TargetedPress } from './pages';
 
-/** Publishes a compiled addon page from a specific registered Core runtime. */
+/** Publishes a compiled addon page from a specific registered @bedrock-core runtime. */
 export function publishCatalogPage(runtime: Runtime, page: FunctionComponent): void {
   pages(runtime).provide(addonPageReference(page));
 }
