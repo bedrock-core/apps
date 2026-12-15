@@ -1,13 +1,20 @@
 /** @jsxImportSource @bedrock-core/ui-runtime */
+import { HEADER_HEIGHT } from '@bedrock-core/ore-styled';
 import { createStackNavigator, createStaticNavigation } from '@bedrock-core/navigation';
-import { Panel, Screen, useExit, type FunctionComponent, type JSX } from '@bedrock-core/ui-runtime';
+import { CANONICAL_SCREEN, compiledKeyOf, Panel, Screen, Transition, TreeBoundary, useClientState, useState, type FunctionComponent,
+  type JSX, type ScreenTransitions } from '@bedrock-core/ui-runtime';
 import { visiblePageIds, visibleTree } from '../access';
 import type { CompiledGuideOptions } from '../compiled';
 import { resolveLanding } from '../landing';
 import type { GuideManifest, GuideTreeNode, PageId } from '../types';
 import { GuideHomeView } from '../views/GuideHome';
+import { collapsedSidebarWidth, expandedSidebarWidth, GuideAddonSidebar } from '../views/GuideAddonSidebar';
+import { sidebarFor } from './sidebar';
+import { attachResize, GuideWindowActions } from '../views/GuideLayout';
 import { GuidePageView } from '../views/GuidePage';
 import { guidePageRoute } from './controls';
+
+const borderWidth = 1;
 
 export interface GuideNavigationOptions extends CompiledGuideOptions {
   /** Root component used for the existing guide view and navigation graph. Defaults to Screen. */
@@ -29,7 +36,7 @@ function residentTree(tree: GuideTreeNode[], pages: ReadonlySet<PageId>): GuideT
   });
 }
 
-/** Guide pages share a complete native reading graph with bounded Back history. */
+/** Mount linked articles on demand within the guide's form. */
 export function guideNavigationScreen(manifest: GuideManifest, options: GuideNavigationOptions = {}): FunctionComponent {
   const audience = options.audience === 'op' && manifest.gated === true ? 'op' : 'player';
   const pageIds = visiblePageIds(manifest, audience);
@@ -41,6 +48,7 @@ export function guideNavigationScreen(manifest: GuideManifest, options: GuideNav
     ? guidePageRoute(entry.page)
     : entry === 'index' || landing === undefined ? 'index' : guidePageRoute(landing);
   const hasIndex = hasSidebar || landing === undefined || entry === 'index';
+  const isExpanded = (route: string): boolean => route === 'index' || (landing !== undefined && route === guidePageRoute(landing));
 
   if (typeof entry === 'object' && !pages.has(entry.page)) {
     throw new Error(`Guide '${manifest.ns}' has no page '${entry.page}' for audience '${audience}'.`);
@@ -48,8 +56,6 @@ export function guideNavigationScreen(manifest: GuideManifest, options: GuideNav
 
   const screens: Record<string, FunctionComponent> = Object.fromEntries(pageIds.map(pageId => [guidePageRoute(pageId),
     function GuidePage(): JSX.Element {
-      const close = useExit();
-
       return (
         <GuidePageView
           manifest={manifest}
@@ -57,12 +63,10 @@ export function guideNavigationScreen(manifest: GuideManifest, options: GuideNav
           audience={audience}
           pageId={pageId}
           title={options.title ?? 'Guide'}
-          width={options.width ?? 300}
-          height={options.height ?? 200}
+          expanded={pageId === landing}
           components={options.components}
           linkTo={guidePageRoute}
           indexTo={hasIndex ? 'index' : undefined}
-          onClose={close}
         />
       );
     },
@@ -70,15 +74,10 @@ export function guideNavigationScreen(manifest: GuideManifest, options: GuideNav
 
   if (hasIndex) {
     screens.index = function GuideIndex(): JSX.Element {
-      const close = useExit();
-
       return (
         <GuideHomeView
           tree={tree}
           title={options.title ?? 'Guide'}
-          width={options.width ?? 300}
-          height={options.height ?? 200}
-          onClose={close}
         />
       );
     };
@@ -86,13 +85,49 @@ export function guideNavigationScreen(manifest: GuideManifest, options: GuideNav
 
   const stack = createStackNavigator({ id: `guide:${manifest.ns}:${audience}`, initialRouteName,
     screenOptions: { headerShown: false }, screens });
+  const clientNavigation = { lazyPages: true, history: 'recent', maxStates: 512, fallback: 'error' } as const;
   const Navigation = createStaticNavigation(stack, {
-    clientNavigation: { history: 'recent', maxDepth: 5, maxStates: 512, fallback: 'error' },
+    clientNavigation,
     rootBackBehavior: options.back === true ? 'caller-or-close' : 'close',
   });
   const Root = options.screenRoot ?? Screen;
+  const transitions: ScreenTransitions = {
+    sizes: { full: ['100%', '100%'], compact: [CANONICAL_SCREEN.width, CANONICAL_SCREEN.height] },
+    enter: Transition.slide('left'), exit: Transition.slide('right'),
+    actions: {
+      resize: Transition.resize('full', 'compact'),
+      up: Transition.slide('up'), down: Transition.slide('down'),
+      switch: Transition.slide('right'), fade: Transition.fade(),
+    },
+    arrivals: entry === 'home' && !options.back ? ['resize', 'up', 'down', 'fade'] : ['resize'],
+  };
 
-  return function GuideScreen(): JSX.Element {
-    return <Root><Panel width={options.width ?? 300} height={options.height ?? 200}><Navigation /></Panel></Root>;
+  return function GuideScreen(props: JSX.Props): JSX.Element {
+    const key = compiledKeyOf(GuideScreen);
+    const namespace = key?.slice(0, key.lastIndexOf(':')) ?? manifest.ns;
+    const source = sidebarFor(namespace);
+    // The form keeps one size until replacement. A boolean state exposes both button looks to the compiler.
+    const [compact] = useState(props.transitionSize === 'compact');
+    const [expanded, setExpanded] = useClientState(isExpanded(initialRouteName));
+
+    return (
+      <Root transitions={transitions}>
+        <Panel width={options.width ?? '100%'} height={options.height ?? '100%'} padding={borderWidth} background={'textures/ui/guides/frame'}>
+          <Panel width={'100%'} height={'100%'}>
+            <TreeBoundary transform={([tree]) => attachResize(tree, compact, ({ player }, page) =>
+              source?.resize(player, { audience, back: options.back === true, page }, !compact))}
+            >
+              <Navigation onRouteChange={route => setExpanded(isExpanded(route))} />
+            </TreeBoundary>
+            <Panel position={'absolute'} left={0} width={expandedSidebarWidth} top={HEADER_HEIGHT} bottom={0} zIndex={2}>
+              <Panel width={expanded ? '100%' : collapsedSidebarWidth} height={'100%'}>
+                <GuideAddonSidebar namespace={namespace} />
+              </Panel>
+            </Panel>
+            <GuideWindowActions />
+          </Panel>
+        </Panel>
+      </Root>
+    );
   };
 }

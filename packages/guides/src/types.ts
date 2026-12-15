@@ -41,31 +41,28 @@ export type GuideListItem = GuideInline & {
   items?: GuideListItem[];
 };
 
-export type GuideBlock
+export type GuideBlock<Inline = GuideInline, Item = GuideListItem>
   = | { t: 'h'; l: 1 | 2 | 3; k: LangKey }
-    | ({ t: 'p' } & GuideInline)
-    | { t: 'ul'; items: GuideListItem[] }
-    | { t: 'ol'; items: GuideListItem[]; start?: number }
+    | ({ t: 'p' } & Inline)
+    | { t: 'ul'; items: Item[] }
+    | { t: 'ol'; items: Item[]; start?: number }
     | { t: 'img'; src: string; alt?: string; w?: number; h?: number }
-    | { t: 'adm'; kind: AdmonitionKind; titleK?: LangKey; blocks: GuideBlock[] }
+    | { t: 'adm'; kind: AdmonitionKind; titleK?: LangKey; blocks: GuideBlock<Inline, Item>[] }
     | { t: 'code'; lang?: string; lines: string[] }
     | { t: 'hr' }
-    | { t: 'cmp'; name: string; props?: Record<string, unknown>; blocks?: GuideBlock[] };
+    | { t: 'cmp'; name: string; props?: Record<string, unknown>; blocks?: GuideBlock<Inline, Item>[] };
 
 /**
- * A sidebar entry. `icon` is a resource-pack texture path (e.g. `textures/ui/…`) shown as the
- * row/section thumbnail; `descK` (pages only) is a one-line subtitle localization key. Both are
- * optional — a bare `titleK`/`labelK` renders text-only. The consuming pack must ship any texture
- * an `icon` points at.
+ * A guide index entry. A page may supply a thumbnail texture and a localized subtitle.
  */
 export type GuideTreeNode
   = | { t: 'page'; id: PageId; titleK: LangKey; icon?: string; descK?: LangKey; a?: GuideAccess }
-    | { t: 'cat'; id: string; labelK: LangKey; collapsed?: boolean; link?: PageId; icon?: string; a?: GuideAccess; children: GuideTreeNode[] };
+    | { t: 'cat'; id: string; labelK: LangKey; collapsed?: boolean; link?: PageId; a?: GuideAccess; children: GuideTreeNode[] };
 
-export interface GuidePageData {
+export interface GuidePageData<Block = GuideBlock> {
   id: PageId;
   titleK: LangKey;
-  blocks: GuideBlock[];
+  blocks: Block[];
   /** Previous page in sidebar DFS order (Docusaurus-style pagination). */
   prev?: PageId;
   /** Next page in sidebar DFS order. */
@@ -84,7 +81,7 @@ export interface GuidePageData {
   pnext?: PageId;
 }
 
-export interface GuideManifest {
+export interface GuideManifest<Block = GuideBlock> {
   /** IR format version. */
   v: 1;
   /** Addon namespace (the filter's `keyPrefix`, sanitized). */
@@ -92,7 +89,7 @@ export interface GuideManifest {
   defaultLocale: string;
   locales: string[];
   tree: GuideTreeNode[];
-  pages: Record<PageId, GuidePageData>;
+  pages: Record<PageId, GuidePageData<Block>>;
 
   /**
    * Whether anything in this guide is gated. A guide with nothing gated compiles exactly as it

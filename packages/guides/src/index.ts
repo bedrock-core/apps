@@ -6,7 +6,5 @@ export * from './server';
 export { guideNavigationScreen } from './navigation/screen';
 export type { GuideNavigationOptions } from './navigation/screen';
 
-export { openGuide } from './compiled';
-
-// The registry type a `componentsModule` default-exports for MDX `cmp` blocks.
+export { openGuide, type GuideDefinition } from './compiled';
 export type { GuideComponents, GuideManifest } from './types';

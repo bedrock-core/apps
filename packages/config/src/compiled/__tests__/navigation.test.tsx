@@ -1,5 +1,5 @@
 /** @jsxImportSource @bedrock-core/ui-runtime */
-import { compileFormScreen } from '@bedrock-core/ui-compiler';
+import { compileFormScreen } from '@bedrock-core/ui-compiler/compiler';
 import { endRender, registerCompiledScreen, render, type FunctionComponent } from '@bedrock-core/ui-runtime';
 import { __lastActionForm, __resetFormMocks, __setDeferredShows } from '@bedrock-core/ui-runtime/test/server-ui';
 import type { Player } from '@minecraft/server';

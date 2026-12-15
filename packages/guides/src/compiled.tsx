@@ -5,18 +5,19 @@ import { guideScreenNames } from './names';
 import { guideEntry } from './server/keys';
 import type { GuideAudience, GuideComponents } from './types';
 
-export interface CompiledGuideOptions {
+export interface GuideDefinition {
   /** Header title (raw text, colorable). Defaults to `'Guide'`. */
   title?: string;
+  /** Component registry for MDX `cmp` blocks. */
+  components?: GuideComponents;
+}
+
+export interface CompiledGuideOptions extends GuideDefinition {
   /**
-   * The canvas every screen of the guide is baked at, centred on the form.
-   * Defaults to 300x200 — inside the 320x210 the smallest UI scale draws, so a
-   * page fits every screen without a host telling it its box.
+   * Optional fixed dimensions. Each omitted dimension fills the available viewport.
    */
   width?: number;
   height?: number;
-  /** Component registry for MDX `cmp` blocks. */
-  components?: GuideComponents;
   /**
    * Which set the screen belongs to. `'op'` builds the operators' set of a gated guide: every
    * page, the whole index and the full prev/next chain, under the operators' names. The default

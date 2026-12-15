@@ -144,14 +144,14 @@ function drawHere(core: Runtime, player: Player, target: ConfigTarget, location?
   const addonId = core.id;
   const clamped = clampTarget({ ...target, addonId }, player);
 
-  if (presentConfigNavigation(core, player, clamped, next => draw(core, player, next), () => leave(core, player, addonId), location)) { return true; }
+  if (presentConfigNavigation(core, player, clamped, next => draw(core, player, next), () => leave(player), location)) { return true; }
 
   // The compiled scope picker when this build carries it. Its rows come back here with the scope
   // chosen, so the roster, the sections and the editor are reached the way a command reaches them.
   if (clamped.addonId !== undefined && clamped.scope === undefined && canPresentScopePicker()) {
     presentScopePicker(core, player, clamped.addonId, {
       scope: (addonId, scope): Promise<void> => draw(core, player, { kind: CONFIG_APP, addonId, scope }),
-      back: (addonId): Promise<void> => leave(core, player, addonId),
+      back: (): Promise<void> => leave(player),
     });
 
     return true;
@@ -207,20 +207,8 @@ function drawHere(core: Runtime, player: Player, target: ConfigTarget, location?
   return false;
 }
 
-/**
- * Where backing out of an addon's settings leads.
- *
- * The catalog when this realm browses, since that is where the player came from; otherwise the
- * settings are the whole of the UI here and leaving them leaves it.
- */
-function leave(core: Runtime, player: Player, addonId: string): Promise<void> {
-  if (back(player)) { return Promise.resolve(); }
-
-  const catalog = navigation(core).screens.find(core.id, 'catalog');
-
-  if (catalog !== undefined) { return navigateAsync(catalog.key, player, { params: { addonId }, replace: true }).then(() => undefined); }
-
-  closeUi(player);
+function leave(player: Player): Promise<void> {
+  if (!back(player)) { closeUi(player); }
 
   return Promise.resolve();
 }
@@ -233,7 +221,7 @@ const levelOpeners = (core: Runtime, player: Player): SectionListOpeners => ({
     draw(core, player, { kind: CONFIG_APP, addonId, scope, scopeId: entityId, list: key, trail }),
   back: ({ addonId, scope, entityId }): Promise<void> =>
     !isOperator(player)
-      ? leave(core, player, addonId)
+      ? leave(player)
       : draw(core, player, scope === 'server' || entityId === undefined
           ? { kind: CONFIG_APP, addonId }
           : { kind: CONFIG_APP, addonId, scope }),

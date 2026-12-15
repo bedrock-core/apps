@@ -1,9 +1,9 @@
 import { installDeclaration, stopInstallations } from '../../../../../test/install';
 import { createI18n } from '@bedrock-core/i18n';
 import type { Declaration, Runtime } from '@bedrock-core/server-runtime';
-import { registerCompiledScreen, type FunctionComponent } from '@bedrock-core/ui-runtime';
-import { closeUi, navigateAsync } from '@bedrock-core/navigation';
-import { currentLocation, setNavigator } from '@bedrock-core/navigation/runtime';
+import { compiledTitleOf, registerCompiledScreen, type FunctionComponent } from '@bedrock-core/ui-runtime';
+import { back, closeUi, navigateAsync } from '@bedrock-core/navigation';
+import { checkpoint, currentLocation, hasBackDestination, setNavigator } from '@bedrock-core/navigation/runtime';
 
 import { navigation } from '@bedrock-core/navigation/core';
 import type { CustomCommand, CustomCommandOrigin, CustomCommandResult, Player } from '@minecraft/server';
@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { registerGuides } from '../../server/declaration';
 import type { GuideManifest } from '../../types';
 import { guideNavigationScreen } from '../screen';
+import { sidebarFor } from '../sidebar';
 
 vi.mock('@bedrock-core/server-runtime/library', async () => (await import('../../../../../test/mock-registries')).registryDeclarations());
 
@@ -19,6 +20,7 @@ const host = vi.hoisted(() => ({
   scheduled: [] as (() => void)[],
   startup: [] as ((event: unknown) => void)[],
   renderDestination: vi.fn(),
+  waitTicks: vi.fn<(ticks: number) => Promise<void>>(),
 }));
 
 vi.mock('@minecraft/server', async (importOriginal) => {
@@ -27,6 +29,7 @@ vi.mock('@minecraft/server', async (importOriginal) => {
   return { ...original,
     CommandPermissionLevel: { Any: 0 },
     system: { ...original.system,
+      waitTicks: host.waitTicks,
       run: (callback: () => void): number => host.scheduled.push(callback),
       beforeEvents: { startup: { subscribe: (callback: (event: unknown) => void): void => { host.startup.push(callback); } } },
     },
@@ -53,7 +56,8 @@ const manifest: GuideManifest = {
 };
 
 const register = (key: string, screen: FunctionComponent): void => registerCompiledScreen(screen, { key, title: key });
-const player = { id: 'command-guide-player', typeId: 'minecraft:player', op: false } as unknown as Player;
+const player = { id: 'command-guide-player', typeId: 'minecraft:player', isValid: true, op: false,
+  hasTag: (tag: string) => tag === 'bedrock_core:guide_full' } as unknown as Player;
 const cleanups: (() => void)[] = [];
 
 function install(commands = true) {
@@ -62,7 +66,7 @@ function install(commands = true) {
   const services = new Map<string, unknown>();
   const installations: (() => void)[] = [];
   const core: Runtime = { id, registered: true,
-    manifest: { header: { name: 'pack.name' } },
+    manifest: { namespace: id, header: { name: 'pack.name' } },
     registryFixture: { write: (): void => {}, read: (): undefined => undefined },
     service: (key: string) => services.get(key),
     provideService: (key: string, value: unknown) => services.set(key, value),
@@ -82,7 +86,10 @@ function install(commands = true) {
   const entry = guideNavigationScreen({ ...manifest, ns: id }, { back: true });
   const operatorEntry = guideNavigationScreen({ ...manifest, ns: id }, { back: true, audience: 'op' });
 
-  register(`${id}:guide_home`, guideNavigationScreen({ ...manifest, ns: id }));
+  const home = guideNavigationScreen({ ...manifest, ns: id });
+  const operatorHome = guideNavigationScreen({ ...manifest, ns: id }, { audience: 'op' });
+  register(`${id}:guide_home`, home);
+  register(`${id}:guideop_home`, operatorHome);
   register(`${id}:guide_home_back`, entry);
   register(`${id}:guideop_home_back`, operatorEntry);
   const accessor = core.install(registerGuides({ commands }));
@@ -92,13 +99,14 @@ function install(commands = true) {
 
   while (host.scheduled.length > 0) { host.scheduled.shift()!(); }
 
-  return { id, core, entry, operatorEntry, accessor, registry };
+  return { id, core, home, operatorHome, entry, operatorEntry, accessor, registry };
 }
 
 beforeEach(() => {
   host.scheduled.length = 0;
   host.startup.length = 0;
   host.renderDestination.mockReset();
+  host.waitTicks.mockReset().mockResolvedValue();
 });
 
 afterEach(() => {
@@ -108,12 +116,48 @@ afterEach(() => {
   setNavigator(undefined);
 });
 
-describe('Guide command and Catalog entry', () => {
-  it('defers the command until writable execution and enters the same destination as Catalog', async () => {
-    const { id, core, entry, registry } = install();
+describe('Guide command and navigation entry', () => {
+  it('starts fresh at the guide home when its sidebar row is selected from an article', async () => {
+    const { id, core, accessor } = install();
+    const caller = `${id}:menu`;
+    navigation(core).register({ key: caller, kind: 'custom' }, () => true);
+    await navigateAsync(caller, player);
+    await accessor.open(player);
+    checkpoint(player, { navigatorStates: {
+      reader: { type: 'stack', key: 'reader', stale: false, index: 1, routeNames: ['home', 'article'],
+        routes: [{ key: 'home', name: 'home' }, { key: 'article', name: 'article' }] },
+    } });
+    expect(hasBackDestination(player)).toBe(true);
+
+    expect(host.waitTicks).not.toHaveBeenCalled();
+    const pending = sidebarFor(id)!.open(player, id);
+
+    expect(host.waitTicks).toHaveBeenCalledWith(8);
+    expect(hasBackDestination(player)).toBe(true);
+    await pending;
+
+    const location = { key: `${id}:guide` };
+
+    expect(host.renderDestination).toHaveBeenLastCalledWith(expect.any(Function), player, location, { debug: undefined });
+    expect(compiledTitleOf(host.renderDestination.mock.lastCall![0])).toBe(id + ':guide_home__window_fade_full');
+    expect(currentLocation(player)).toEqual(location);
+    expect(back(player)).toBe(false);
+  });
+
+  it('does not open a replacement if the guide is released during the slide', async () => {
+    const { id } = install();
+    const pending = sidebarFor(id)!.open(player, id);
+
+    cleanups.pop()!();
+    await pending;
+    expect(host.renderDestination).not.toHaveBeenCalled();
+  });
+
+  it('defers the command and exposes the same destination to navigation', async () => {
+    const { id, core, home, entry, registry } = install();
     const [command, callback] = registry.mock.calls[0];
 
-    expect(command.name).toBe(`${id}:guide`);
+    expect(registry.mock.calls.map(([registered]) => registered.name)).toEqual([`${id}:guide`]);
     expect(command.description).toBe('Open the guide for Example Pack.');
     expect(command.cheatsRequired).toBe(false);
     expect(callback({ sourceEntity: player } as unknown as CustomCommandOrigin)).toEqual({ status: 0 });
@@ -122,27 +166,27 @@ describe('Guide command and Catalog entry', () => {
     host.scheduled.shift()!();
     await Promise.resolve();
 
-    expect(host.renderDestination).toHaveBeenCalledWith(entry, player, { key: `${id}:guide` }, { debug: undefined });
+    expect(host.renderDestination).toHaveBeenCalledWith(home, player, { key: `${id}:guide` }, { debug: undefined });
     expect(currentLocation(player)).toEqual({ key: `${id}:guide` });
 
     host.renderDestination.mockClear();
-    const catalogEntry = navigation(core).screens.find(id, 'guide');
+    const guideEntry = navigation(core).screens.find(id, 'guide');
 
-    expect(catalogEntry?.key).toBe(`${id}:guide`);
-    navigation(core).register({ key: `${id}:catalog`, kind: 'custom', parameters: { addonId: { type: 'string' } } }, () => true);
-    expect(await navigateAsync(`${id}:catalog`, player, { params: { addonId: id } })).toBe(true);
-    expect(await navigateAsync(catalogEntry!.key, player)).toBe(true);
+    expect(guideEntry?.key).toBe(`${id}:guide`);
+    navigation(core).register({ key: `${id}:source`, kind: 'custom', parameters: { addonId: { type: 'string' } } }, () => true);
+    expect(await navigateAsync(`${id}:source`, player, { params: { addonId: id } })).toBe(true);
+    expect(await navigateAsync(guideEntry!.key, player)).toBe(true);
     expect(host.renderDestination).toHaveBeenCalledWith(entry, player, { key: `${id}:guide` }, { debug: undefined });
   });
 
   it('chooses the same operator variant for the command and accessor', async () => {
-    const { id, operatorEntry, accessor, registry } = install();
+    const { id, operatorHome, operatorEntry, accessor, registry } = install();
     const operator = { ...player, op: true } as unknown as Player;
 
     registry.mock.calls[0][1]({ sourceEntity: operator } as unknown as CustomCommandOrigin);
     host.scheduled.shift()!();
     await Promise.resolve();
-    expect(host.renderDestination).toHaveBeenCalledWith(operatorEntry, operator, { key: `${id}:guide` }, { debug: undefined });
+    expect(host.renderDestination).toHaveBeenCalledWith(operatorHome, operator, { key: `${id}:guide` }, { debug: undefined });
 
     host.renderDestination.mockClear();
     await accessor.open(operator);
@@ -160,12 +204,10 @@ describe('Guide command and Catalog entry', () => {
   });
 
   it('serves the guide through its accessor with command registration disabled', async () => {
-    const { id, core, accessor, entry, registry } = install(false);
-
-    expect(navigation(core).screens.find(id, 'catalog')).toBeUndefined();
+    const { accessor, home, registry } = install(false);
 
     expect(registry).not.toHaveBeenCalled();
     await accessor.open(player);
-    expect(host.renderDestination.mock.calls[0][0]).toBe(entry);
+    expect(host.renderDestination.mock.calls[0][0]).toBe(home);
   });
 });

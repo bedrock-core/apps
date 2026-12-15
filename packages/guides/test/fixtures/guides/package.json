@@ -1,0 +1,11 @@
+{
+  "name": "trail-field-guide",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@bedrock-core/guides": "^0.4.2",
+    "@bedrock-core/navigation": "^0.15.0",
+    "@bedrock-core/ore-styled": "^0.12.0",
+    "@bedrock-core/ui-runtime": "^0.16.0"
+  }
+}

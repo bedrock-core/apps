@@ -1,6 +1,4 @@
 import { createDb, type DpValue } from '@bedrock-core/db';
-import { registerCatalog } from '@bedrock-core/catalog';
-import { pages } from '@bedrock-core/catalog/integration';
 import { registerGuides } from '@bedrock-core/guides/server';
 import { navigation, registerNavigation } from '@bedrock-core/navigation/core';
 import { Runtime, type AddonManifest, type Declaration } from '@bedrock-core/server-runtime';
@@ -252,51 +250,14 @@ describe('Apps with the Runtime installation contract', () => {
     expect(() => core.install(declaration)).not.toThrow();
   });
 
-  it('withdraws Catalog entries after nested Navigation shutdown and can reinstall', () => {
-    const core = runtime('catalog_owner');
-    const declaration = registerCatalog({ commands: false });
-
-    core.install(declaration);
-    const service = navigation(core);
-
-    expect(service.screens.find(core.id, 'catalog')).toBeDefined();
-    expect(() => core.uninstall(declaration)).not.toThrow();
-    expect(core.uninstall(declaration)).toBe(false);
-    expect(core.service('core:catalog')).toBeUndefined();
-    expect(core.service('core:catalog-pages')).toBeUndefined();
-    expect(core.service('core:navigation')).toBeUndefined();
-    expect(core.registry.self?.registries).toEqual([]);
-    expect(() => core.install(declaration)).not.toThrow();
-    expect(navigation(core)).not.toBe(service);
-  });
-
-  it('reads Catalog publications through the unified registry and retires a stopped provider', async () => {
-    const owner = runtime('page_owner');
-    const reader = runtime('page_reader');
-    const page = { v: 1 as const, values: ['Published'], targets: [null] };
-    const publication = pages(owner);
-    const view = pages(reader);
-
-    publication.provide(page);
-    await ticks();
-    expect(publication.of(owner.id)).toEqual(page);
-    expect(view.of(owner.id)).toEqual(page);
-    owner.stop();
-    await ticks(400);
-    expect(view.of('page_owner')).toBeUndefined();
-  });
-
   it('keeps a preinstalled Navigation service alive when an Apps installation is withdrawn', () => {
     const core = runtime('navigation_owner');
     const navigationDeclaration = registerNavigation();
     const service = core.install(navigationDeclaration);
-    const catalog = registerCatalog({ commands: false });
     const guides = registerGuides({ commands: false });
 
-    core.install(catalog);
     core.install(guides);
     core.uninstall(guides);
-    core.uninstall(catalog);
     expect(core.service('core:navigation')).toBe(service);
     expect(core.registry.self?.apis).toHaveLength(1);
     expect(() => service.register({ key: `${core.id}:alive`, kind: 'custom', parameters: {} })).not.toThrow();
@@ -306,21 +267,17 @@ describe('Apps with the Runtime installation contract', () => {
 
   it('rolls back acquired Apps services when the owning declaration fails', () => {
     const core = runtime('apps_rollback');
-    const catalog = registerCatalog({ commands: false });
     const guides = registerGuides({ commands: false });
     const declaration: Declaration<void> = { install(runtime) {
-      runtime.install(catalog);
       runtime.install(guides);
       throw new Error('parent setup');
     } };
 
     expect(() => core.install(declaration)).toThrow('parent setup');
-    expect(core.service('core:catalog')).toBeUndefined();
-    expect(core.service('core:catalog-pages')).toBeUndefined();
     expect(core.service('core:guide')).toBeUndefined();
     expect(core.service('core:navigation')).toBeUndefined();
     expect(core.registry.self?.apis).toEqual([]);
     expect(core.registry.self?.registries).toEqual([]);
-    expect(() => core.install(catalog)).not.toThrow();
+    expect(() => core.install(guides)).not.toThrow();
   });
 });

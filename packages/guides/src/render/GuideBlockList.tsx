@@ -1,7 +1,7 @@
 /** @jsxImportSource @bedrock-core/ui-runtime */
 import { Card, Divider, theme } from '@bedrock-core/ore-styled';
 import { Fragment, Image, Panel, Text, Trans, type JSX } from '@bedrock-core/ui-runtime';
-import { defaultAdmonitionTitleKey } from '../admonitions';
+import { i18n } from '../i18n';
 import { GuideButton, guidePageRoute } from '../navigation/controls';
 import type { GuideBlock, GuideComponents, GuideInline, GuideListItem, PageId } from '../types';
 
@@ -23,7 +23,7 @@ const IMAGE_MAX_WIDTH = 260;
 
 export interface GuideBlockListProps {
   blocks: GuideBlock[];
-  /** Manifest namespace — resolves default admonition title keys. */
+  /** Guide content namespace. */
   ns: string;
   /** Internal-link presses land here (usually `navigate('GuidePage', …)`), with the press. */
   linkTo?: (pageId: PageId) => string;
@@ -44,7 +44,7 @@ export interface GuideBlockListProps {
  */
 export function GuideBlockList({ blocks, ns, linkTo, canOpen, components }: GuideBlockListProps): JSX.Element {
   return (
-    <Panel flexDirection={'column'} gap={spacing.md}>
+    <Panel stack flexDirection={'column'} gap={spacing.md}>
       {blocks.map(block => renderBlock(block, { ns, linkTo, canOpen, components }))}
     </Panel>
   );
@@ -61,8 +61,8 @@ function renderBlock(block: GuideBlock, ctx: RenderCtx): JSX.Element {
   switch (block.t) {
     case 'h':
       return block.l === 1
-        ? <Text font={'minecraftTen'} scale={2} shadow={false} wordBreak={'break-word'} marginTop={spacing.sm}>{block.k}</Text>
-        : <Text font={'mojangles'} scale={block.l === 2 ? 1.5 : 1.25} shadow={true} wordBreak={'break-word'} marginTop={spacing.sm}>{block.k}</Text>;
+        ? <Text width={'100%'} font={'minecraftTen'} scale={2} shadow={false} wordBreak={'break-word'} marginTop={spacing.sm}>{block.k}</Text>
+        : <Text width={'100%'} font={'mojangles'} scale={block.l === 2 ? 1.5 : 1.25} shadow={true} wordBreak={'break-word'} marginTop={spacing.sm}>{block.k}</Text>;
 
     case 'p':
       return renderInline(block, ctx);
@@ -84,7 +84,7 @@ function renderBlock(block: GuideBlock, ctx: RenderCtx): JSX.Element {
     case 'adm':
       return (
         <Card variant={'dark'} flexDirection={'column'} gap={spacing.sm}>
-          <Text shadow={true}>{block.titleK ?? defaultAdmonitionTitleKey(block.kind)}</Text>
+          <Text shadow={true}>{block.titleK ?? i18n.raw($ => $.guides.adm[block.kind])}</Text>
           <GuideBlockList blocks={block.blocks} ns={ctx.ns} linkTo={ctx.linkTo} canOpen={ctx.canOpen} components={ctx.components} />
         </Card>
       );
@@ -92,7 +92,7 @@ function renderBlock(block: GuideBlock, ctx: RenderCtx): JSX.Element {
     case 'code':
       return (
         <Card variant={'dark'} flexDirection={'column'} gap={0} padding={spacing.sm}>
-          {block.lines.map(line => <Text>{`§7${line === '' ? ' ' : line}`}</Text>)}
+          {block.lines.map(line => <Text width={'100%'} wordBreak={'break-word'}>{`§7${line === '' ? ' ' : line}`}</Text>)}
         </Card>
       );
 
@@ -153,12 +153,12 @@ function renderInline(inline: GuideInline, ctx: RenderCtx): JSX.Element {
       : <GuideButton edge={guidePageRoute(pageId)} variant={'transparent'} paddingTop={0} paddingBottom={0} paddingLeft={0} paddingRight={0} />;
   });
 
-  return <Trans shadow={true} width={'100%'} translations={inline.text} components={components} />;
+  return <Trans responsive shadow={true} width={'100%'} translations={inline.text} components={components} />;
 }
 
 function renderList(items: GuideListItem[], start: number | undefined, ctx: RenderCtx, depth = 0): JSX.Element {
   return (
-    <Panel flexDirection={'column'} gap={spacing.xs} marginLeft={depth * spacing.md}>
+    <Panel stack flexDirection={'column'} gap={spacing.xs} marginLeft={depth * spacing.md}>
       {items.map((item, i) => (
         <Fragment>
           <Panel flexDirection={'row'} gap={spacing.xs} alignItems={'flex-start'}>

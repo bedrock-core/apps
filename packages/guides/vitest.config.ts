@@ -1,6 +1,9 @@
 import { defineConfig } from 'vitest/config';
+import { clientStateSource } from '@bedrock-core/ui-compiler/source';
 
 export default defineConfig({
+  plugins: [clientStateSource()],
+  resolve: { dedupe: ['@bedrock-core/server-runtime', '@bedrock-core/i18n', '@bedrock-core/ui-runtime', '@bedrock-core/navigation'] },
   test: {
     environment: 'node',
     include: ['src/**/*.{test,spec}.{ts,tsx}', 'src/**/__tests__/**/*.{ts,tsx}'],

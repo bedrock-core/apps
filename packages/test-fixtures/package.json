@@ -8,13 +8,13 @@
     "build": "bc-builder build config.json test",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint .",
-    "build:standalone": "bc-builder build standalone/config.json test"
+    "build:standalone": "node ../../../builder/src/cli.ts build --config standalone/config.mts --profile test"
   },
   "dependencies": {
-    "@bedrock-core/catalog": "workspace:^",
     "@bedrock-core/config": "workspace:^",
     "@bedrock-core/db": "^0.2.0",
     "@bedrock-core/guides": "workspace:^",
+    "@bedrock-core/i18n": "^0.3.0",
     "@bedrock-core/navigation": "^0.14.0",
     "@bedrock-core/observable": "^1.1.0",
     "@bedrock-core/ore-styled": "^0.11.3",

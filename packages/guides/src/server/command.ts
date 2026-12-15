@@ -1,5 +1,5 @@
 /**
- * The one command this app registers: `<namespace>:guide`.
+ * The namespaced command that opens this addon's guide.
  *
  * ## Why it is namespaced
  *
@@ -20,7 +20,7 @@ import type { Runtime } from '@bedrock-core/server-runtime';
 /** Told who ran the command, one tick later, when the engine will take a screen. */
 export type OpenCallback = (player: Player) => void;
 
-/** Register `<namespace>:guide`. Called by the `guides()` declaration unless commands are off. */
+/** Register the owning addon's guide command during startup. */
 export function registerGuideCommand(core: Runtime, onOpen: OpenCallback): void {
   system.beforeEvents.startup.subscribe((ev) => {
     register(ev.customCommandRegistry, core, onOpen);
@@ -34,10 +34,12 @@ function register(registry: CustomCommandRegistry, core: Runtime, onOpen: OpenCa
     ? currentI18n()?.resolve(`${ns}.pack.name`) || 'this pack'
     : name;
 
+  const command = `${ns}:guide`;
+
   try {
     registry.registerCommand(
       {
-        name: `${ns}:guide`,
+        name: command,
         description: `Open the guide for ${pack}.`,
         permissionLevel: CommandPermissionLevel.Any,
         cheatsRequired: false,
@@ -46,7 +48,7 @@ function register(registry: CustomCommandRegistry, core: Runtime, onOpen: OpenCa
     );
   } catch (error: unknown) {
     console.warn(
-      `[guides] '${ns}:guide' was not registered: ${String(error)}\n`
+      `[guides] '${command}' was not registered: ${String(error)}\n`
       + `  Every command and command enum an addon registers must sit under its own namespace, '${ns}'`
       + ' — Bedrock allows a pack exactly one. Read it from `core.id`.',
     );

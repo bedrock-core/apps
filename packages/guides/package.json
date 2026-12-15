@@ -35,6 +35,14 @@
 		"./server": {
 			"types": "./src/server/index.ts",
 			"import": "./src/server/index.ts"
+		},
+		"./builder": {
+			"types": "./src/builder/plugin.ts",
+			"default": "./src/builder/plugin.ts"
+		},
+		"./screens": {
+			"types": "./src/navigation/screen.tsx",
+			"import": "./src/navigation/screen.tsx"
 		}
 	},
 	"publishConfig": {
@@ -51,34 +59,44 @@
 	"scripts": {
 		"build": "tsc -p tsconfig.json",
 		"test": "vitest run",
+		"test:builder": "node --test test/builder.test.ts",
 		"lint": "eslint ."
 	},
 	"devDependencies": {
+		"@bedrock-core/builder": "link:../../../builder",
 		"@bedrock-core/i18n": "^0.3.0",
-		"@bedrock-core/navigation": "^0.14.0",
+		"@bedrock-core/navigation": "^0.15.0",
 		"@bedrock-core/ore-styled": "^0.11.3",
 		"@bedrock-core/server-runtime": "^0.3.0",
 		"@bedrock-core/ui": "^0.15.0",
-		"@bedrock-core/ui-runtime": "^0.15.0",
+		"@bedrock-core/ui-compiler": "^0.4.0",
+		"@bedrock-core/ui-runtime": "^0.16.0",
 		"@minecraft/common": "*",
 		"@minecraft/server": "*",
 		"@minecraft/server-ui": "*",
 		"@minecraft/vanilla-data": "*",
+		"@types/node": "^25.9.9",
+		"@types/picomatch": "^4.0.2",
 		"eslint": "*",
 		"typescript": "*",
 		"vitest": "*"
 	},
 	"peerDependencies": {
+		"@bedrock-core/builder": "*",
 		"@bedrock-core/i18n": "^0.3.0",
-		"@bedrock-core/navigation": "^0.14.0 || ^0.15.0",
+		"@bedrock-core/navigation": "^0.15.0",
 		"@bedrock-core/ore-styled": "^0.11.3 || ^0.12.0",
 		"@bedrock-core/server-runtime": "^0.3.0 || ^0.4.0",
 		"@bedrock-core/ui": "^0.15.0 || ^0.16.0",
-		"@bedrock-core/ui-runtime": "^0.15.0 || ^0.16.0",
+		"@bedrock-core/ui-compiler": "^0.4.0",
+		"@bedrock-core/ui-runtime": "^0.16.0",
 		"@minecraft/server": ">=2.9.0 || >=2.10.0-0",
 		"@minecraft/vanilla-data": "1.26.50 || 1.26.60 || 1.26.70-preview.26"
 	},
 	"peerDependenciesMeta": {
+		"@bedrock-core/builder": {
+			"optional": true
+		},
 		"@bedrock-core/i18n": {
 			"optional": true
 		},
@@ -94,6 +112,9 @@
 		"@bedrock-core/ui": {
 			"optional": true
 		},
+		"@bedrock-core/ui-compiler": {
+			"optional": true
+		},
 		"@bedrock-core/ui-runtime": {
 			"optional": true
 		}
@@ -103,5 +124,17 @@
 			"dir": "./src/i18n",
 			"namespace": "core"
 		}
+	},
+	"dependencies": {
+		"mdast-util-definitions": "^6.0.0",
+		"mdast-util-to-string": "^4.0.0",
+		"picomatch": "^4.0.2",
+		"remark-directive": "^4.0.0",
+		"remark-frontmatter": "^5.0.0",
+		"remark-gfm": "^4.0.1",
+		"remark-mdx": "^3.1.0",
+		"remark-parse": "^11.0.0",
+		"unified": "^11.0.5",
+		"yaml": "^2.8.0"
 	}
 }

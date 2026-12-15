@@ -47,6 +47,10 @@ describe('GuideBlockList block mapping', () => {
     expect(h2.props.font).toBe('mojangles');
     expect(h2.props.scale).toBe(1.5);
     expect(h3.props.scale).toBe(1.25);
+    for (const heading of [h1, h2, h3]) {
+      expect(heading.props.width).toBe('100%');
+      expect(heading.props.wordBreak).toBe('break-word');
+    }
   });
 
   it.each(['Your Settings', 'Tu configuración'])('keeps the H1 %s within the guide prose column', (text) => {
@@ -69,6 +73,7 @@ describe('GuideBlockList block mapping', () => {
     const [p] = renderBlocks([{ t: 'p', text, links: ['other/page'] }], { linkTo: (id): string => `guide_${id.replace('/', '_')}` });
 
     expect(p.type).toBe(Trans);
+    expect(p.props.responsive).toBe(true);
     expect(p.props.shadow).toBe(true);
     expect(p.props.translations).toEqual(text);
 
@@ -140,7 +145,7 @@ describe('GuideBlockList block mapping', () => {
     expect(adm.props.variant).toBe('dark');
     const [title, body] = childrenOf(adm);
 
-    expect(title.props.children).toBe('core.guides.adm.tip');
+    expect(title.props.children).toMatchObject({ translate: 'core.guides.adm.tip' });
     expect(body.type).toBe(GuideBlockList);
   });
 

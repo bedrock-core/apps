@@ -3,7 +3,7 @@
   "namespace": "apps_standalone_fixture",
   "header": {
     "name": "Standalone Apps GameTests",
-    "description": "Config, Guides and addon pages without a Catalog browser",
+    "description": "Config and Guides standalone registration",
     "uuid": "90f505a8-b42b-4497-a8f0-49b4325de6f5",
     "version": "1.0.0",
     "min_engine_version": "1.26.50"

@@ -1,5 +1,5 @@
-import { CommonActions, Link, useLinkProps } from '@bedrock-core/navigation';
-import { Button, Header, theme, type ButtonProps, type HeaderProps } from '@bedrock-core/ore-styled';
+import { Link, useLinkProps } from '@bedrock-core/navigation';
+import { Button, theme, type ButtonProps } from '@bedrock-core/ore-styled';
 import type { ButtonProps as LinkLayoutProps, JSX } from '@bedrock-core/ui-runtime';
 import type { PageId } from '../types';
 
@@ -7,23 +7,19 @@ import type { PageId } from '../types';
 export const guidePageRoute = (pageId: PageId): string => `page:${pageId}`;
 
 export function GuideButton({ edge, ...props }: ButtonProps & { edge: string }): JSX.Element {
-  return Button({ ...props, ...useLinkProps({ action: { type: 'NAVIGATE', payload: { name: edge } } }) });
+  return Button({ ...props, ...useLinkProps({ route: edge }) });
 }
 
 export function GuideFooterButton({ edge, ...props }: ButtonProps & { edge: string }): JSX.Element {
-  return Button({ ...props, ...useLinkProps({ action: edge === 'index'
-    ? { type: 'RESET', payload: { index: 0, routes: [{ name: 'index' }] } }
-    : { type: 'REPLACE', payload: { name: edge } } }) });
+  return Button({ ...props, ...useLinkProps(edge === 'index'
+    ? { action: { type: 'RESET', payload: { index: 0, routes: [{ name: 'index' }] } } }
+    : { route: edge, replace: true }) });
 }
 
 export function GuideIndexLink({ pageId, ...props }: Omit<LinkLayoutProps, 'onPress'> & { pageId: PageId }): JSX.Element {
   const textures = theme.components.button.variants.transparent.textures;
 
-  return Link({ ...props, background: textures.default, backgroundHover: textures.hover,
+  return Link({ ...props, background: textures.default, backgroundHover: theme.components.menuRow.textures.backgroundHover,
     backgroundPressed: textures.pressed, backgroundLocked: textures.default,
-    action: { type: 'NAVIGATE', payload: { name: guidePageRoute(pageId) } } });
-}
-
-export function GuideHeader(props: Pick<HeaderProps, 'title' | 'breadcrumbs' | 'onClose'>): JSX.Element {
-  return Header({ ...props, onBack: useLinkProps({ action: CommonActions.goBack() }).onPress });
+    route: guidePageRoute(pageId) });
 }

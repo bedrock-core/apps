@@ -1,9 +1,10 @@
 /** @jsxImportSource @bedrock-core/ui-runtime */
-import { Card, theme } from '@bedrock-core/ore-styled';
+import { theme } from '@bedrock-core/ore-styled';
 import type { DisplayText } from '@bedrock-core/i18n';
 import { Image, measureText, Panel, Scroll, Text, type JSX } from '@bedrock-core/ui-runtime';
 import { canSee, paginationFor } from '../access';
-import { GuideFooterButton, GuideHeader, guidePageRoute } from '../navigation/controls';
+import { GuideFooterButton, guidePageRoute } from '../navigation/controls';
+import { GuideLayout } from './GuideLayout';
 import { hasGuideIndex } from '../navigation/edges';
 import { GuideBlockList } from '../render/GuideBlockList';
 import type { GuideAudience, GuideComponents, GuideManifest, GuideTreeNode, PageId } from '../types';
@@ -43,9 +44,7 @@ export interface GuidePageViewProps {
   pageId: PageId;
   /** Header title (raw text, colorable). */
   title: string;
-  /** The page's box. Unset, the page takes the space its host gives it. */
-  width?: number;
-  height?: number;
+  expanded: boolean;
   /** Component registry for MDX `cmp` blocks. */
   components?: GuideComponents;
   /** Route selected by inline page links. */
@@ -53,12 +52,10 @@ export interface GuidePageViewProps {
 
   /** Route for the guide's separate Index action, when it has one. */
   indexTo?: string;
-  /** Close the whole UI (the header's × button). */
-  onClose: () => void;
 }
 
 /** One guide page: title, rendered blocks, previous/index/next footer. */
-export function GuidePageView({ manifest, tree, audience, pageId, title, width, height, components, linkTo, indexTo, onClose }: GuidePageViewProps): JSX.Element {
+export function GuidePageView({ manifest, tree, audience, pageId, title, expanded, components, linkTo, indexTo }: GuidePageViewProps): JSX.Element {
   const page = manifest.pages[pageId];
 
   if (!page) {
@@ -80,25 +77,23 @@ export function GuidePageView({ manifest, tree, audience, pageId, title, width, 
   const canOpen = (id: PageId): boolean => Object.hasOwn(manifest.pages, id) && canSee(manifest.pages[id].a, audience);
 
   return (
-    <Card flexDirection={'column'} padding={0} gap={0} width={width} height={height}>
-      {/* The trail ends with the page's own title, so the page does not say it again. */}
-      <GuideHeader title={title} breadcrumbs={breadcrumbs} onClose={onClose} />
-      <Panel flexGrow={1} padding={spacing.sm}>
+    <GuideLayout title={title} page={pageId} breadcrumbs={breadcrumbs.length || !page ? breadcrumbs : [page.titleK]} expanded={expanded}>
+      <Panel flexGrow={1} padding={spacing.sm} paddingRight={spacing.xs} paddingBottom={0}>
         <Scroll>
-          <Panel flexDirection={'column'} gap={spacing.md} padding={spacing.sm}>
+          <Panel stack flexDirection={'column'} padding={spacing.sm}>
             {page
               ? <GuideBlockList blocks={page.blocks} ns={manifest.ns} linkTo={linkTo} canOpen={canOpen} components={components} />
               : <Text>{'§cPage not found.'}</Text>}
           </Panel>
         </Scroll>
       </Panel>
-      <Panel flexDirection={'row'} alignItems={'stretch'} gap={spacing.sm} padding={spacing.sm}>
+      <Panel flexDirection={'row'} alignItems={'stretch'} gap={spacing.sm} padding={spacing.sm} paddingTop={spacing.xs}>
         {prevPage
           ? (
               <GuideFooterButton testName={'Previous'} edge={guidePageRoute(prevPage.id)} variant={'contrast'} flexGrow={1} minHeight={FOOTER_BUTTON_SIZE} paddingTop={spacing.sm} paddingBottom={spacing.sm}>
-                <Panel flexDirection={'row'} alignItems={'center'} gap={spacing.xs}>
+                <Panel width={'100%'} flexDirection={'row'} alignItems={'center'} justifyContent={'center'} gap={spacing.xs}>
                   <Text>{'§7<'}</Text>
-                  <Text>{prevPage.titleK}</Text>
+                  <Text flexShrink={1} maxLines={1} overflow={'ellipsis'}>{prevPage.titleK}</Text>
                 </Panel>
               </GuideFooterButton>
             )
@@ -113,14 +108,14 @@ export function GuidePageView({ manifest, tree, audience, pageId, title, width, 
         {nextPage
           ? (
               <GuideFooterButton testName={'Next'} edge={guidePageRoute(nextPage.id)} variant={'contrast'} flexGrow={1} minHeight={FOOTER_BUTTON_SIZE} paddingTop={spacing.sm} paddingBottom={spacing.sm}>
-                <Panel flexDirection={'row'} alignItems={'center'} gap={spacing.xs}>
-                  <Text>{nextPage.titleK}</Text>
+                <Panel width={'100%'} flexDirection={'row'} alignItems={'center'} justifyContent={'center'} gap={spacing.xs}>
+                  <Text flexShrink={1} maxLines={1} overflow={'ellipsis'}>{nextPage.titleK}</Text>
                   <Text>{'§7>'}</Text>
                 </Panel>
               </GuideFooterButton>
             )
           : <Panel flexGrow={1} />}
       </Panel>
-    </Card>
+    </GuideLayout>
   );
 }

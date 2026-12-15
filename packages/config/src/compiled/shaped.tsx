@@ -1,8 +1,7 @@
 /** @jsxImportSource @bedrock-core/ui-runtime */
 import type { DisplayText } from '@bedrock-core/i18n';
 import type { ConfigDefinition, ConfigScopeName } from '../server';
-import { flattenGroups, flattenSchema } from '../server';
-import { validateConfigSchema } from '../server/schema';
+import { flattenGroups, flattenSchema, validateConfigSchema } from '../server/schema';
 import { BODY, Card, Checkbox, Divider, Dropdown, fieldLabel, Form, FRAME, Header, HEADER_HEIGHT, Input, Slider, theme, Toggle, ToggleButtons } from '@bedrock-core/ore-styled';
 import { Panel, Scroll, Text, useTranslationResolver, type FunctionComponent, type JSX, type SubmitEvent } from '@bedrock-core/ui-runtime';
 import { i18n } from '../i18n';

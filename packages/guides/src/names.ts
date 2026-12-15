@@ -12,6 +12,9 @@
  */
 import type { GuideAudience, PageId } from './types';
 
+export type GuideSlide = 'up' | 'down';
+export type GuideTransition = GuideSlide | 'fade';
+
 /** Every screen name of one audience's set. */
 export interface GuideScreenNames {
   /** Where a guide opens: its home page when it has one, its index otherwise. No page may fold to it. */
@@ -26,6 +29,20 @@ export interface GuideScreenNames {
 
 const PREFIX: Record<GuideAudience, string> = { player: 'guide_', op: 'guideop_' };
 
+function pageName(page: PageId): string {
+  return page.toLowerCase().replace(/[^a-z0-9_]/g, '_');
+}
+
+export function guideRouteName(audience: GuideAudience, back: boolean, page?: PageId): string {
+  if (back) {
+    const prefix = audience === 'op' ? 'guideopback_' : 'guideback_';
+
+    return prefix + (page === undefined ? 'index' : 'page_' + pageName(page));
+  }
+
+  return PREFIX[audience] + (page === undefined ? 'index' : pageName(page));
+}
+
 /** The names `audience`'s screens are compiled under. */
 export function guideScreenNames(audience: GuideAudience): GuideScreenNames {
   const prefix = PREFIX[audience];
@@ -33,7 +50,7 @@ export function guideScreenNames(audience: GuideAudience): GuideScreenNames {
   return {
     home: `${prefix}home`,
     homeBack: `${prefix}home_back`,
-    index: `${prefix}index`,
-    page: (pageId: PageId): string => `${prefix}${pageId.toLowerCase().replace(/[^a-z0-9_]/g, '_')}`,
+    index: guideRouteName(audience, false),
+    page: (pageId: PageId): string => guideRouteName(audience, false, pageId),
   };
 }

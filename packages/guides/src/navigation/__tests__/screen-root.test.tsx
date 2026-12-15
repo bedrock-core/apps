@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { Screen } from '@bedrock-core/ui-runtime';
-import { compileFormScreen } from '@bedrock-core/ui-compiler';
+import { compileFormScreen } from '@bedrock-core/ui-compiler/compiler';
 import type { GuideManifest } from '../../types';
 import { guideNavigationScreen } from '../screen';
 

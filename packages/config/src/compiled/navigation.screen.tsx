@@ -3,7 +3,8 @@ import { CommonActions, createStackNavigator, createStaticNavigation, useLinkPro
 import type { DisplayText } from '@bedrock-core/i18n';
 import { createContext, Panel, Screen, useContext, type FunctionComponent, type JSX } from '@bedrock-core/ui-runtime';
 import { FRAME } from '@bedrock-core/ore-styled';
-import { flattenGroups, flattenSchema, type ConfigDefinition } from '../server';
+import type { ConfigDefinition } from '../server';
+import { flattenGroups, flattenSchema } from '../server/schema';
 import { buildSectionTree, findSection, isPureSection, listEntries, type SectionNode } from '../config/schema';
 import { CONFIG_SCOPES, type ConfigScope } from '../types';
 import { i18n } from '../i18n';

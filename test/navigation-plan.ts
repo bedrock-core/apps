@@ -7,3 +7,8 @@ export interface NativePlan {
   readonly contexts: readonly { readonly body?: string; readonly state?: NavigationState }[];
   readonly edges: Readonly<Record<string, number>>;
 }
+export interface ReadingPlan {
+  readonly v: 4;
+  readonly initial: number;
+  readonly bodies: NativePlan['bodies'];
+}

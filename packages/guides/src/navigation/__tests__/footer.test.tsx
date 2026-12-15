@@ -1,6 +1,7 @@
 /** @jsxImportSource @bedrock-core/ui-runtime */
 import type { FunctionComponent, JSX } from '@bedrock-core/ui-runtime';
-import { buildScreenTree, childElements } from '@bedrock-core/ui-runtime/compile';
+import { buildScreenTree, CANONICAL_SCREEN, childElements } from '@bedrock-core/ui-runtime/compile';
+import { theme } from '@bedrock-core/ore-styled';
 import { describe, expect, it } from 'vitest';
 import type { GuideManifest } from '../../types';
 import { guideNavigationScreen } from '../screen';
@@ -40,8 +41,8 @@ describe.each([false, true])('Guide footer, resident=%s', (resident) => {
       expect(rect.width).toBeGreaterThan(12);
       expect(rect.x).toBeGreaterThanOrEqual(0);
       expect(rect.y).toBeGreaterThanOrEqual(0);
-      expect(rect.x + rect.width).toBeLessThanOrEqual(296);
-      expect(rect.y + rect.height).toBeLessThanOrEqual(196);
+      expect(rect.x + rect.width).toBeLessThanOrEqual(CANONICAL_SCREEN.width - theme.tokens.spacing.sm);
+      expect(rect.y + rect.height).toBeLessThanOrEqual(CANONICAL_SCREEN.height - theme.tokens.spacing.sm);
     }
   });
 

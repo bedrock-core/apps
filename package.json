@@ -39,17 +39,17 @@
 		"release": "yarn lint && yarn typecheck && yarn test && node scripts/publish-tarballs.mjs && node scripts/tag-packages.mjs",
 		"prepare:registry": "node scripts/prepare-registry.mjs",
 		"test:release": "node --test scripts/prepare-registry.test.mjs",
-		"test:mc:standalone": "yarn workspace @bedrock-core/apps-test-fixtures build:standalone && bc-bds run --packs packages/test-fixtures/standalone/build --tag apps --expect-registered 5"
+		"test:mc:standalone": "yarn workspace @bedrock-core/apps-test-fixtures build:standalone && bc-bds run --packs packages/test-fixtures/standalone/build --tag apps --expect-registered 3"
 	},
 	"dependencies": {
-		"@bedrock-core/catalog": "workspace:*",
 		"@bedrock-core/config": "workspace:*",
 		"@bedrock-core/guides": "workspace:*"
 	},
 	"devDependencies": {
 		"@bedrock-core/bds-runner": "^0.3.0",
-		"@bedrock-core/navigation": "^0.14.0",
-		"@bedrock-core/ui-compiler": "^0.3.2",
+		"@bedrock-core/flexbox": "^1.0.3",
+		"@bedrock-core/navigation": "^0.15.0",
+		"@bedrock-core/ui-compiler": "^0.4.0",
 		"@changesets/changelog-github": "^0.7.0",
 		"@changesets/cli": "3.0.3",
 		"@eslint/js": "^10.0.1",
@@ -67,21 +67,21 @@
 	},
 	"resolutions": {
 		"@bedrock-core/db": "0.2.0",
-		"@bedrock-core/flexbox": "1.0.3",
-		"@bedrock-core/i18n": "0.3.0",
+		"@bedrock-core/flexbox": "link:../ui/packages/flexbox",
+		"@bedrock-core/i18n": "link:../server/packages/i18n",
 		"@bedrock-core/observable": "1.1.0",
-		"@bedrock-core/ore-styled": "0.11.3",
+		"@bedrock-core/ore-styled": "link:../ui/packages/ore-styled",
 		"@bedrock-core/server-runtime": "0.3.0",
 		"@bedrock-core/sync": "2.0.0",
-		"@bedrock-core/ui": "0.15.0",
-		"@bedrock-core/ui-runtime": "0.15.0",
-		"@bedrock-core/ui-compiler": "0.3.2",
+		"@bedrock-core/ui": "link:../ui",
+		"@bedrock-core/ui-runtime": "link:../ui/packages/ui-runtime",
+		"@bedrock-core/ui-compiler": "link:../ui/packages/ui-compiler",
 		"@minecraft/common": "1.2.0",
 		"@minecraft/server": "2.10.0",
 		"@minecraft/server-ui": "2.2.0",
 		"@minecraft/vanilla-data": "1.26.50",
 		"typescript": "^6.0.3",
 		"vitest": "^4.1.5",
-		"@bedrock-core/navigation": "0.14.0"
+		"@bedrock-core/navigation": "link:../ui/packages/navigation"
 	}
 }

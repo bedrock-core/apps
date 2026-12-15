@@ -1,6 +1,6 @@
-import { compileFormScreen } from '@bedrock-core/ui-compiler';
+import { compileFormScreen } from '@bedrock-core/ui-compiler/compiler';
 import { describe, expect, it } from 'vitest';
-import type { NativePlan } from '../../../../test/navigation-plan';
+import type { NativePlan, ReadingPlan } from '../../../../test/navigation-plan';
 import { guideNavigationScreen } from '../navigation/screen';
 import type { GuideManifest } from '../types';
 
@@ -17,7 +17,8 @@ const manifest: GuideManifest = {
 function compiled(source: GuideManifest, audience: 'player' | 'op' = 'player') {
   return compileFormScreen(guideNavigationScreen(source, { audience }), { namespace: source.ns, name: audience });
 }
-const planOf = (result: ReturnType<typeof compiled>): NativePlan => Object.values(result.snapshot.data ?? {})[0] as NativePlan;
+const planOf = (result: ReturnType<typeof compiled>): NativePlan | ReadingPlan =>
+  Object.values(result.snapshot.data ?? {})[0] as NativePlan | ReadingPlan;
 
 describe('Guide audience boundaries', { timeout: 30000 }, () => {
   it('excludes gated routes, content and index controls from player packs', () => {
@@ -26,7 +27,8 @@ describe('Guide audience boundaries', { timeout: 30000 }, () => {
 
     expect(plan.bodies.map(body => body.name)).toEqual(['page:intro']);
     expect(JSON.stringify(player.document)).not.toContain('Operator-only content');
-    expect(plan.contexts.flatMap(context => context.state?.routes.map(route => route.name) ?? [])).toEqual(['page:intro']);
+    if (plan.v === 4) { expect(plan.bodies[plan.initial].name).toBe('page:intro'); }
+    else { expect(plan.contexts.flatMap(context => context.state?.routes.map(route => route.name) ?? [])).toEqual(['page:intro']); }
   });
 
   it('includes operator routes and a separate index in operator packs', () => {

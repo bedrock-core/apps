@@ -2,6 +2,7 @@
   "extends": "../../tsconfig.json",
   "compilerOptions": {
     "noEmit": true,
+    "types": ["node"],
     "jsx": "react-jsx",
     "jsxImportSource": "@bedrock-core/ui-runtime"
   },

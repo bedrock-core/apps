@@ -1,6 +1,6 @@
 /**
  * The two commands the config app registers, under the addon's own namespace:
- * `bt_gc_graves:config` and `:configat`. The catalog and the guide app each register their own.
+ * `bt_gc_graves:config` and `:configat`.
  *
  * ## Shape
  *

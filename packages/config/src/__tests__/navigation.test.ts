@@ -53,13 +53,12 @@ function runtime(): Runtime {
   return core;
 }
 
-it('opens Config and returns or closes without a Catalog browser', async () => {
+it('returns to the caller or closes when Config has no previous destination', async () => {
   const core = runtime();
   const present = vi.spyOn(compiledHost, 'presentConfigNavigation').mockReturnValue(true);
   const accessor = core.install(registerConfig({}, { commands: false }));
   const realm = navigation(core);
 
-  expect(realm.screens.find(core.id, 'catalog')).toBeUndefined();
   realm.register({ key: 'standalone:home', kind: 'custom', parameters: {} }, () => true);
   await navigateAsync('standalone:home', player);
   await accessor.open(player);
