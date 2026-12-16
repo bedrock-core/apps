@@ -1,5 +1,5 @@
 /** @jsxImportSource @bedrock-core/ui-runtime */
-import { translations } from '@bedrock-core/server-runtime/i18n';
+import { currentI18n } from '@bedrock-core/i18n';
 import type { DisplayText } from '@bedrock-core/i18n';
 import type { Runtime } from '@bedrock-core/server-runtime';
 import { configOf } from '../server';
@@ -124,8 +124,8 @@ export function trailOf(core: Runtime, place: ConfigPlace): DisplayText[] {
  * language it is set to. A screen whose back control is a labelled cancel
  * leaves the trail less room than one wearing the icon.
  */
-const titleTrail = (core: Runtime, player: Player, trail: readonly DisplayText[], back: TrailBack = 'icon'): DisplayText =>
-  trailText(trail, translationsFor(translations(core).forPlayer(player)).resolve, { back });
+const titleTrail = (player: Player, trail: readonly DisplayText[], back: TrailBack = 'icon'): DisplayText =>
+  trailText(trail, translationsFor(currentI18n()?.forPlayer(player).resolve).resolve, { back });
 
 /** Reset is available only to an authorized viewer with current non-default values. */
 const canReset = (core: Runtime, player: Player, scope: ConfigScope, entityId?: string): boolean =>
@@ -137,12 +137,12 @@ function patchForPlayer(core: Runtime, player: Player, scope: ConfigScope, entit
 }
 
 function pickerModel(core: Runtime, player: Player, addonId: string, openers: ScopePickerOpeners, again: (location?: ScreenLocation) => void): PickerModel {
-  const { t } = translationsFor(translations(core).forPlayer(player));
+  const { t } = translationsFor(currentI18n()?.forPlayer(player).resolve);
   const addonName = addonNameOf(core, addonId);
   const scopes = allowedScopes(player).filter(scope => Object.keys(scopeSchema(core, scope)).length > 0);
 
   return {
-    trail: titleTrail(core, player, [addonName, { translate: key($ => $.config.breadcrumb) }]),
+    trail: titleTrail(player, [addonName, { translate: key($ => $.config.breadcrumb) }]),
     scopes, canReset: canReset(core, player, 'server'),
     onScope: (scope): unknown => openers.scope(addonId, scope),
     onReset: (): void => {
@@ -196,7 +196,7 @@ export function presentConfigNavigation(
       model={{
         picker,
         scopes: allowedScopes(player).filter(at => at === 'server' || (at === scope && scopeId !== undefined)),
-        trail: (at, prefix): DisplayText => titleTrail(core, player, trailOf(core, { addonId: core.id, scope: at, entityId: at === scope ? scopeId : undefined, path: prefix })),
+        trail: (at, prefix): DisplayText => titleTrail(player, trailOf(core, { addonId: core.id, scope: at, entityId: at === scope ? scopeId : undefined, path: prefix })),
         onOpen: (at, prefix, list): unknown => open({
           kind: 'config', addonId: core.id, scope: at,
           ...at === scope && scopeId !== undefined ? { scopeId } : {},
@@ -231,11 +231,11 @@ export interface ConfirmResetRequest {
   onCancel: () => unknown;
 }
 
-export function presentConfirmReset(core: Runtime, player: Player, request: ConfirmResetRequest): void {
-  const { t } = translationsFor(translations(core).forPlayer(player));
+export function presentConfirmReset(_core: Runtime, player: Player, request: ConfirmResetRequest): void {
+  const { t } = translationsFor(currentI18n()?.forPlayer(player).resolve);
 
   render(confirmResetElement({
-    trail: titleTrail(core, player, request.trail),
+    trail: titleTrail(player, request.trail),
     question: t($ => $.reset.question, { target: request.target }),
     onConfirm: request.onConfirm,
     onCancel: request.onCancel,
@@ -272,7 +272,7 @@ export function presentEntityRoster(
   const again = (at = shown.page): void => { presentEntityRoster(core, player, target, openers, at); };
 
   render(menuListElement({
-    trail: titleTrail(core, player, trail),
+    trail: titleTrail(player, trail),
     rows: shown.rows.map((entry): MenuListRow => ({ title: entry.name, action: canReset(core, player, scope, entry.id) ? 'reset' : undefined })),
     empty: { translate: scope === 'player' ? key($ => $.roster.noPlayers) : key($ => $.roster.noDimensions) },
     page: shown.page,
@@ -371,7 +371,7 @@ export function presentSectionList(core: Runtime, player: Player, target: Sectio
   };
 
   render(menuListElement({
-    trail: titleTrail(core, player, target.trail),
+    trail: titleTrail(player, target.trail),
     rows: shown.rows,
     empty: { translate: key($ => $.config.empty) },
     page: shown.page,
@@ -491,7 +491,7 @@ export function presentListEditor(
   const shown = pageOfItems(items.map((item): ItemsListRow => ({ title: item })), page);
 
   render(itemsListElement({
-    trail: titleTrail(core, player, target.trail),
+    trail: titleTrail(player, target.trail),
     rows: shown.rows,
     empty: { translate: key($ => $.list.empty) },
     canAdd,
@@ -536,7 +536,7 @@ export function presentListEditor(
  * text field: a list's items are free strings.
  */
 function presentItemEditor(
-  core: Runtime,
+  _core: Runtime,
   player: Player,
   target: SectionTarget & { key: string },
   index: number | undefined,
@@ -558,7 +558,7 @@ function presentItemEditor(
   };
 
   render(shapedElement(screen, {
-    trail: titleTrail(core, player, [...target.trail, label], 'cancel'),
+    trail: titleTrail(player, [...target.trail, label], 'cancel'),
     values: { [ITEM_FIELD]: item.current },
     onSubmit: (values): void => { item.apply(String(values[ITEM_FIELD] ?? '')); },
     // A modal's dismiss is its only other control, so it is the way back to the
@@ -593,7 +593,7 @@ export function presentShapedEditor(
   const schema = scopeSchema(core, target.scope);
 
   render(shapedElement(screen, {
-    trail: titleTrail(core, player, target.trail, 'cancel'),
+    trail: titleTrail(player, target.trail, 'cancel'),
     values, errors,
     onSubmit: (submitted: Record<string, unknown>): void => {
       if (!canEditScope(player, target.scope, target.entityId)) {
@@ -615,7 +615,7 @@ export function presentShapedEditor(
 
         staged[key] = result.error === undefined ? result.value : raw;
 
-        if (result.error === undefined) { patch[key] = result.value; } else { rejected[key] = fieldErrorText(core, player, result.error); }
+        if (result.error === undefined) { patch[key] = result.value; } else { rejected[key] = fieldErrorText(player, result.error); }
       }
 
       if (Object.keys(rejected).length > 0) {
@@ -681,8 +681,8 @@ const foldOptions = (submitted: Record<string, unknown>, schema: Record<string, 
 };
 
 /** Resolves validation messages in the viewing player's language. */
-function fieldErrorText(core: Runtime, player: Player, error: FieldError): string {
-  const { t } = translationsFor(translations(core).forPlayer(player));
+function fieldErrorText(player: Player, error: FieldError): string {
+  const { t } = translationsFor(currentI18n()?.forPlayer(player).resolve);
 
   switch (error.kind) {
     case 'boolean': return t($ => $.validation.boolean);

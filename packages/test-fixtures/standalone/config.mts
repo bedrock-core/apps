@@ -1,11 +1,15 @@
-export default {
+import { defineConfig } from '@bedrock-core/builder';
+import { i18n } from '@bedrock-core/i18n/builder';
+import { guides } from '@bedrock-core/guides/builder';
+
+defineConfig({
   profiles: {
     test: {
       packs: {
         gameplay: { input: 'packs/BP', output: 'build/BP', scripts: { tsconfig: 'tsconfig.json' } },
         resources: { input: 'packs/RP', output: 'build/RP', scripts: { tsconfig: 'tsconfig.json' } },
       },
-      plugins: [{ module: '@bedrock-core/i18n/builder' }, { module: '@bedrock-core/guides/builder' }],
+      plugins: [i18n(), guides()],
     },
   },
-};
+});

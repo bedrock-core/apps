@@ -110,10 +110,9 @@ test('builds localized guide navigation and keeps its sources private', async (t
 test('builds Guides content independently and rolls back a failed locale or link', async (t) => {
   const root = await setup(t, 'guides');
   const config = join(root, 'config.mts');
-  const project = (await import(pathToFileURL(config).href)).default;
+  const source = await readFile(config, 'utf8');
 
-  project.profiles.default.plugins[0].options = { compileScreens: false, strictLocales: true, manifestPath: 'data/guide.json' };
-  await writeFile(config, 'export default ' + JSON.stringify(project));
+  await writeFile(config, source.replace('guides()', `guides({ compileScreens: false, strictLocales: true, manifestPath: 'data/guide.json' })`));
   await writeFile(join(root, 'packs/BP/scripts/main.ts'), 'export { default } from \'@bedrock-core/generated/guides/gameplay\';');
   const ready = run(root, 'build');
 
@@ -161,12 +160,11 @@ test('builds Guides content independently and rolls back a failed locale or link
 
 test('builds resource-only guides and isolates the definitions of linked packs by namespace', async (t) => {
   const root = await setup(t, 'guides');
-  const config = join(root, 'config.mts');
-  const project = (await import(pathToFileURL(config).href)).default;
-  const packs = project.profiles.default.packs;
+  const source = join(root, 'packs.mts');
+  const { packs } = await import(pathToFileURL(source).href);
   const { gameplay } = packs;
   delete packs.gameplay;
-  const save = () => writeFile(config, 'export default ' + JSON.stringify(project));
+  const save = () => writeFile(source, 'export const packs = ' + JSON.stringify(packs));
   await save();
   const resourcesOnly = run(root, 'build');
   assert.equal(resourcesOnly.status, 0, resourcesOnly.stderr);

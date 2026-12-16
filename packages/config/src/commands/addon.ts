@@ -60,7 +60,6 @@
  * survival worlds it is most useful on. Authority comes from the permission level instead.
  */
 import { currentI18n } from '@bedrock-core/i18n';
-import { translations } from '@bedrock-core/server-runtime/i18n';
 import { CommandPermissionLevel, CustomCommandParamType, system } from '@minecraft/server';
 import type {
   CustomCommandOrigin,
@@ -194,7 +193,7 @@ function runOwn(
 ): CustomCommandResult {
   // The runner is the one being answered, so the reply is built in their language — the chained
   // resolver carries this package's strings for every locale the world ships.
-  const { t } = translationsFor(translations(core).forPlayer(player));
+  const { t } = translationsFor(currentI18n()?.forPlayer(player).resolve);
 
   if (key === undefined) {
     return failure(`Which setting? Usage: ${ns}:config ${verb} <setting>${argumentOf(verb)}`);
@@ -262,7 +261,7 @@ function registerConfigAt(
     (origin, verb: string, key: string, a?: string, b?: string) => withOperator(origin, (runner) => {
       // A command block has no runner and therefore no language to answer in; this package's own
       // default locale stands in.
-      const { t } = translationsFor(runner && translations(core).forPlayer(runner));
+      const { t } = translationsFor(runner && currentI18n()?.forPlayer(runner).resolve);
       const [scope, path] = splitScopedKey(key);
       const entry = scoped[scope][path];
 

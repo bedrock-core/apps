@@ -18,14 +18,6 @@ export type CoreResources = typeof en_US;
  */
 export type CoreT = BoundI18n<CoreResources>['t'];
 
-/**
- * `asDefault: false` — this is a library-internal instance for the verbs only
- * (breadcrumbs, native modal text); registering it as the addon's default
- * source would shadow the host addon's own bundle. Measurement never touches
- * it: the host realm's published bundle already carries this package's
- * resources (the filter folds `bedrockCore.i18n` libraries in, `extra.ts`
- * included), so `translations(core).forPlayer(player)` is the whole world.
- */
 export const i18n = createI18n(createResourceBundle('core', { en_US }), { asDefault: false });
 
 /**
@@ -38,13 +30,7 @@ export function useTranslation(): BoundI18n<CoreResources> {
   return overlay(useBoundTranslation<CoreResources>(i18n), useContext(TranslationContext), i18n.bundle);
 }
 
-/**
- * The same verbs for a caller with no render tree to read a context from — a custom-command
- * callback, which answers one player in chat and is not a component. `published` is
- * `translations(core).forPlayer(player)`; pass `undefined` when nobody ran the command (a
- * command block or the console), where there is no language to prefer and this package’s own
- * default locale is the only sensible answer.
- */
+/** Overlay the current player’s translation source for calls outside the component tree. */
 export function translationsFor(published: TranslationResolver | undefined): BoundI18n<CoreResources> {
   return overlay(i18n, published, i18n.bundle);
 }

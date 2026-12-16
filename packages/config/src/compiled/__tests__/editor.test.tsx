@@ -9,7 +9,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LeafModel } from '../shaped';
 
 const fixture = vi.hoisted(() => ({ render: vi.fn(), patch: vi.fn(), renderDestination: vi.fn(), location: undefined as ScreenLocation | undefined }));
-vi.mock('@bedrock-core/server-runtime/i18n', () => ({ translations: () => ({ forPlayer: () => undefined }) }));
 vi.mock('@bedrock-core/navigation/runtime', async (original) => ({
   ...await original<typeof import('@bedrock-core/navigation/runtime')>(),
   currentLocation: () => fixture.location,
