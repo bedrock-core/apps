@@ -4,12 +4,12 @@
 		"noEmit": true,
 		"jsx": "react-jsx",
 		"jsxImportSource": "@bedrock-core/ui-runtime",
-		"allowImportingTsExtensions": true,
 		"types": [
 			"node"
 		]
 	},
 	"include": [
 		"./src/**/*"
-	]
+	],
+	"exclude": ["src/builder"]
 }

@@ -135,6 +135,14 @@ export default defineConfig([
     },
   },
 
+  {
+    basePath: __dirname,
+    files: ['packages/guides/src/builder/**/*.ts'],
+    languageOptions: {
+      parserOptions: { projectService: false, project: `${__dirname}/packages/guides/tsconfig.builder.json` },
+    },
+  },
+
   // Generator filter files
   {
     files: ['**/*.ts', '**/*.tsx'],

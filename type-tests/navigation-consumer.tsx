@@ -2,7 +2,7 @@
 import { CommonActions, createStackNavigator, type StaticParamList } from '@bedrock-core/navigation';
 import { Panel, type FunctionComponent } from '@bedrock-core/ui-runtime';
 import { configNavigationScreen } from '../packages/config/src/compiled/navigation.screen';
-import { GuideButton, GuideIndexLink } from '../packages/guides/src/navigation/controls';
+import { GuideButton, GuideFooterButton, GuideIndexLink } from '../packages/guides/src/navigation/controls';
 
 const Page: FunctionComponent = () => <Panel />;
 
@@ -23,6 +23,7 @@ export const ConfigScreen = configNavigationScreen({ server: { enabled: { type: 
 export const GuideControls: FunctionComponent = () => (
   <>
     <GuideButton edge={'page:private'}>{'Private page'}</GuideButton>
+    <GuideFooterButton edge={'page:private'}>{'Next page'}</GuideFooterButton>
     <GuideIndexLink pageId={'private'} />
   </>
 );

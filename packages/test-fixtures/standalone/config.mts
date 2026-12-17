@@ -1,6 +1,7 @@
 import { defineConfig } from '@bedrock-core/builder';
 import { i18n } from '@bedrock-core/i18n/builder';
 import { guides } from '@bedrock-core/guides/builder';
+import { ui } from '@bedrock-core/ui-compiler';
 
 defineConfig({
   profiles: {
@@ -9,7 +10,7 @@ defineConfig({
         gameplay: { input: 'packs/BP', output: 'build/BP', scripts: { tsconfig: 'tsconfig.json' } },
         resources: { input: 'packs/RP', output: 'build/RP', scripts: { tsconfig: 'tsconfig.json' } },
       },
-      plugins: [i18n(), guides()],
+      plugins: [i18n(), guides(), ui()],
     },
   },
 });

@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { test } from 'node:test';
 import { run, setup } from './fixtures.ts';
 
@@ -14,7 +13,7 @@ test('builds localized guide navigation and keeps its sources private', async (t
 
   assert.deepEqual(packs.map(pack => [pack.id, pack.fileRules.map(rule => rule.plugin)]), [
     ['gameplay', []],
-    ['resources', ['guides', 'ui', 'i18n']],
+    ['resources', ['i18n', 'guides', 'ui']],
   ]);
   const build = () => run(root, 'build');
   const read = (file: string) => readFile(join(root, 'dist', file), 'utf8');
@@ -112,7 +111,7 @@ test('builds Guides content independently and rolls back a failed locale or link
   const config = join(root, 'config.mts');
   const source = await readFile(config, 'utf8');
 
-  await writeFile(config, source.replace('guides()', `guides({ compileScreens: false, strictLocales: true, manifestPath: 'data/guide.json' })`));
+  await writeFile(config, source.replace('i18n(), guides(), ui()', `guides({ compileScreens: false, strictLocales: true, manifestPath: 'data/guide.json' })`));
   await writeFile(join(root, 'packs/BP/scripts/main.ts'), 'export { default } from \'@bedrock-core/generated/guides/gameplay\';');
   const ready = run(root, 'build');
 
@@ -160,12 +159,17 @@ test('builds Guides content independently and rolls back a failed locale or link
 
 test('builds resource-only guides and isolates the definitions of linked packs by namespace', async (t) => {
   const root = await setup(t, 'guides');
-  const source = join(root, 'packs.mts');
-  const { packs } = await import(pathToFileURL(source).href);
-  const { gameplay } = packs;
-  delete packs.gameplay;
-  const save = () => writeFile(source, 'export const packs = ' + JSON.stringify(packs));
-  await save();
+  const gameplay = { input: 'packs/BP', output: 'dist/gameplay' };
+  const resources = { input: 'packs/RP', output: 'dist/resources', scripts: { tsconfig: 'tsconfig.json' } };
+  const save = (packs: Record<string, typeof gameplay>) => writeFile(join(root, 'config.mts'), `
+    import { defineConfig } from '@bedrock-core/builder';
+    import { guides } from '@bedrock-core/guides/builder';
+    import { i18n } from '@bedrock-core/i18n/builder';
+    import { ui } from '@bedrock-core/ui-compiler';
+
+    defineConfig({ profiles: { default: { packs: ${JSON.stringify(packs)}, plugins: [i18n(), guides(), ui()] } } });
+  `);
+  await save({ resources });
   const resourcesOnly = run(root, 'build');
   assert.equal(resourcesOnly.status, 0, resourcesOnly.stderr);
   assert.match(await readFile(join(root, 'dist/resources/ui/_ui_defs.json'), 'utf8'), /trail\/guide_home\.json/);
@@ -204,10 +208,11 @@ test('builds resource-only guides and isolates the definitions of linked packs b
   peer.header.uuid = '1230ffbe-761f-43ee-b80a-4136ccd2eb62';
   peer.modules[0].uuid = '66e55e51-3587-4e8d-a5a2-fd436d55f80e';
   await writeFile(join(second, 'manifest.json'), JSON.stringify(peer));
-  packs.gameplay = gameplay;
-  packs.second = { ...gameplay, input: 'packs/second', output: 'dist/second' };
-  packs.extra = { ...packs.resources, input: 'packs/extra', output: 'dist/extra' };
-  await save();
+  await save({
+    gameplay, resources,
+    second: { ...gameplay, input: 'packs/second', output: 'dist/second' },
+    extra: { ...resources, input: 'packs/extra', output: 'dist/extra' },
+  });
   const both = run(root, 'build');
   assert.equal(both.status, 0, both.stderr);
   const read = (file: string) => readFile(join(root, 'dist', file), 'utf8');

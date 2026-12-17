@@ -2,8 +2,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import picomatch from 'picomatch';
-import { isBehaviorPack, isResourcePack } from '@bedrock-core/builder';
-import type { Artifact, BuildPlugin, FileContext, FileRef, PackInfo } from '@bedrock-core/builder';
+import { isBehaviorPack } from '@bedrock-core/builder';
+import type { Artifact, BuildPlugin, BuildHooks, FileContext, FileRef, PackInfo } from '@bedrock-core/builder';
 import { assembleLocale, buildManifest, compileGuidePage, type LocaleBuild, type Report } from './build.ts';
 import { keyPrefix } from './keys.ts';
 import { inlineLinkedText, linksByKey } from './linked.ts';
@@ -150,9 +150,8 @@ export function guides(settings: GuidesSettings = {}): BuildPlugin {
 
   return {
     name: 'guides',
+    filter: { kind: 'resource' },
     when(pack): boolean {
-      if (!isResourcePack(pack)) { return false; }
-
       const folder = inside(pack.root, settings.sourceDir ?? 'guides');
 
       return pack.files.some((file) => {
@@ -164,8 +163,8 @@ export function guides(settings: GuidesSettings = {}): BuildPlugin {
         return parts.length > 0 && includes(page) && !excludes(page);
       });
     },
-    requires: screens ? [{ name: 'ui', module: '@bedrock-core/ui-compiler' }] : [],
-    setup(api): void {
+    requires: screens ? { after: ['ui'] } : undefined,
+    configResolved(api): BuildHooks {
       const folder = inside(api.root, settings.sourceDir ?? 'guides');
 
       const resources = api.selectedPacks;
@@ -178,31 +177,29 @@ export function guides(settings: GuidesSettings = {}): BuildPlugin {
         return choices.length === 1 ? choices[0] : undefined;
       };
 
-      if (screens) {
-        for (const target of ['build-time', 'runtime'] as const) {
-          api.rolldown({
-            name: 'guides-renderer-peers',
-            async resolveId(source) {
+      const resolveId: BuildHooks['resolveId'] = screens
+        ? (['build-time', 'runtime'] as const).map(target => ({
+            filter: { target }, includeLinked: true,
+            handler(source): ReturnType<typeof this.resolve> | null {
               if (source !== '@bedrock-core/ore-styled' && source !== '@bedrock-core/navigation'
                 && !source.startsWith('@bedrock-core/navigation/') && source !== '@bedrock-core/server-runtime'
                 && !source.startsWith('@bedrock-core/server-runtime/')) { return null; }
 
               return this.resolve(source, join(api.root, 'package.json'), { skipSelf: true });
             },
-          }, { target, includeLinked: true });
-        }
-      }
+          }))
+        : [];
 
       const group = (pack: PackInfo): string => 'ui:screens:' + pack.id + ':guides';
       const registration = (pack: PackInfo) => `virtual:guides/registration/${pack.id}` as const;
       const manifestId = (id: string): string => 'guides:' + id + ':manifest';
 
-      api.file({
-        include: folder + '/**/*', batch: true,
-        schedule: pack => ({ parallel: true, produces: [manifestId(pack.id), ...screens ? [group(pack)] : []] }),
-        async transform(_file, context) {
-          const resource = context.pack;
-          const { manifest, tables } = await compile(context, folder, settings, includes, excludes);
+      const buildPack: BuildHooks['buildPack'] = {
+        filter: { id: folder + '/**/*' },
+        artifacts: pack => ({ produces: [manifestId(pack.id), ...screens ? [group(pack)] : []] }),
+        async handler(resource) {
+          this.consume(this.files.map(file => file.absolutePath));
+          const { manifest, tables } = await compile(this, folder, settings, includes, excludes);
           const consumers = api.packs.filter(pack => isBehaviorPack(pack) && pack.dependencies.includes(resource.id));
           const id = manifestId(resource.id);
           const outputs: Artifact[] = [];
@@ -212,7 +209,7 @@ export function guides(settings: GuidesSettings = {}): BuildPlugin {
 
             if (!path.startsWith('ui/') && path !== 'ui') { throw new Error('Guide screensDir must be under resource pack ui/'); }
 
-            const definitions = context.files.filter(file => file.path === folder + '/guide.ts' || file.path === folder + '/guide.tsx');
+            const definitions = this.files.filter(file => file.path === folder + '/guide.ts' || file.path === folder + '/guide.tsx');
 
             if (definitions.length > 1) { throw new Error('Guide resource pack ' + resource.id + ' must use only one of guide.ts and guide.tsx in ' + folder); }
 
@@ -233,7 +230,7 @@ export function guides(settings: GuidesSettings = {}): BuildPlugin {
 
             if (path === folder || path.startsWith(folder + '/') || !path.endsWith('.json')) { throw new Error('Guide manifestPath must be JSON outside the guide source directory'); }
 
-            outputs.push({ kind: 'json', pack: resource.id, path, value, id, pretty: settings.pretty ?? context.pretty });
+            outputs.push({ kind: 'json', pack: resource.id, path, value, id, pretty: settings.pretty ?? this.pretty });
           } else { outputs.push({ kind: 'intermediate', id, value }); }
 
           const base = '@bedrock-core/generated/guides';
@@ -267,25 +264,32 @@ export function guides(settings: GuidesSettings = {}): BuildPlugin {
 
           return outputs;
         },
-      });
+      };
 
-      if (screens) {
-        api.module({
-          root: fileURLToPath(new URL('../../', import.meta.url)), include: 'src/server/declaration.ts', target: 'runtime',
-          includeLinked: true, when: isBehaviorPack,
-          transform(code, _file, { pack }) {
-            const resource = defaultGuide(pack);
+      const declaration = fileURLToPath(new URL('../../src/server/declaration.ts', import.meta.url)).replaceAll('\\', '/');
 
-            if (!resource) {
-              const ids = linked(pack).map(rp => rp.id).join(', ');
+      return {
+        resolveId, buildPack,
+        transform: screens
+          ? {
+              filter: { kind: 'behavior', id: '**/src/server/declaration.ts' },
+              includeLinked: true,
+              handler(code, id, { pack }): string | null {
+                if (id.replaceAll('\\', '/') !== declaration) { return null; }
 
-              throw new Error('Cannot choose a guide for ' + pack.id + ' from ' + ids + '. Give its guide resource pack the behavior pack namespace.');
+                const resource = defaultGuide(pack);
+
+                if (!resource) {
+                  const ids = linked(pack).map(rp => rp.id).join(', ');
+
+                  throw new Error('Cannot choose a guide for ' + pack.id + ' from ' + ids + '. Give its guide resource pack the behavior pack namespace.');
+                }
+
+                return code + '\nimport ' + JSON.stringify(registration(resource)) + ';\n';
+              },
             }
-
-            return code + '\nimport ' + JSON.stringify(registration(resource)) + ';\n';
-          },
-        });
-      }
+          : undefined,
+      };
     },
   };
 }
