@@ -65,7 +65,7 @@
 	"sideEffects": false,
 	"scripts": {
 		"build": "tsc -p tsconfig.json && tsc -p tsconfig.builder.json",
-		"test": "vitest run",
+		"test": "vitest run --configLoader runner",
 		"test:builder": "node --test test/builder.test.ts",
 		"lint": "eslint ."
 	},

@@ -36,7 +36,6 @@ const definition = {
 class Fixture {
   readonly namespace: string;
   private readonly _test: Test;
-  private readonly _databases: Db[] = [];
   private readonly _namespaces = new Set<string>();
   private readonly _cleanups: (() => void)[] = [];
   private readonly _players: Player[] = [];
@@ -46,8 +45,6 @@ class Fixture {
     this.namespace = `config_fixture_${name}`;
     test.runOnFinish(() => {
       for (const cleanup of this._cleanups.reverse()) { cleanup(); }
-
-      for (const db of this._databases) { db.stop(); }
 
       for (const target of [world, ...this._players.filter(player => player.isValid)]) {
         for (const key of target.getDynamicPropertyIds()) {
@@ -63,28 +60,31 @@ class Fixture {
     this._cleanups.push(dispose);
   }
 
-  database(namespace = this.namespace): Db {
-    const db = createEngineDb(namespace);
+  seedWorld(value: Record<string, unknown>): void {
+    this.ownNamespace(this.namespace);
+    const db = createEngineDb(this.namespace);
 
-    this.ownDatabase(db, namespace);
-
-    return db;
+    try {
+      db.collection('config-server', { schema: schema({ defaults: {} }) }).for(world).set(value);
+    } finally {
+      db.stop();
+    }
   }
 
   ownNamespace(namespace: string): void { this._namespaces.add(namespace); }
 
-  ownDatabase(db: Db, namespace: string): void {
+  open<I extends ConfigDefinition>(input: I, namespace = this.namespace): { db: Db; service: ConfigService; config: Config<I>; close(): void } {
     this.ownNamespace(namespace);
-    this._databases.push(db);
-  }
-
-  open<I extends ConfigDefinition>(input: I, namespace = this.namespace): { db: Db; service: ConfigService; config: Config<I> } {
-    const db = this.database(namespace);
+    const db = createEngineDb(namespace);
     const service = new ConfigService(db);
 
-    this.cleanup(() => { service.stop(); });
+    const close = (): void => {
+      try { service.stop(); } finally { db.stop(); }
+    };
 
-    return { db, service, config: service.define(input) };
+    this.cleanup(close);
+
+    return { db, service, config: service.define(input), close };
   }
 
   player(name: string): Player {
@@ -124,8 +124,7 @@ function gametest(name: string, run: (test: Test, fixture: Fixture) => void): vo
 }
 
 gametest('initial_load', (test, fixture) => {
-  fixture.database().collection('config-server', { schema: schema({ defaults: {} }) })
-    .for(world).set({ options: { count: 7 } });
+  fixture.seedWorld({ options: { count: 7 } });
 
   const { config } = fixture.open(definition);
   const changes: number[][] = [];
@@ -142,7 +141,7 @@ gametest('initial_load', (test, fixture) => {
 });
 
 gametest('nested_list_storage', (test, fixture) => {
-  const { config, service } = fixture.open(definition);
+  const { config, service, close } = fixture.open(definition);
   let reopened: Config<typeof definition>;
 
   test.startSequence()
@@ -152,6 +151,7 @@ gametest('nested_list_storage', (test, fixture) => {
       config.world.options.patch({ count: 99 });
       service.local?.world.patch({ items: ['a', 'b', 'c', 'd'] });
       equal(test, config.world.options.get(), { enabled: false, count: 10 }, 'deep patch and normalization');
+      close();
       reopened = fixture.open(definition).config;
     })
     .thenIdle(3)
@@ -164,7 +164,7 @@ gametest('nested_list_storage', (test, fixture) => {
 });
 
 gametest('reset_defaults', (test, fixture) => {
-  const { config, service } = fixture.open(definition);
+  const { config, service, close } = fixture.open(definition);
   let reopened: Config<typeof definition>;
 
   test.startSequence()
@@ -177,6 +177,7 @@ gametest('reset_defaults', (test, fixture) => {
       equal(test, config.world.details.title.get(), 'kept', 'group replacement preserves siblings');
       equal(test, config.world.items.get(), ['changed'], 'group replacement preserves lists');
       config.world.set({ counts: {}, options: { enabled: true, count: 2 }, items: ['base'], details: { title: 'base' } });
+      close();
       reopened = fixture.open({ ...definition, world: {
         ...definition.world,
         options: { ...definition.world.options, count: { ...definition.world.options.count, default: 3 } },
@@ -190,7 +191,7 @@ gametest('reset_defaults', (test, fixture) => {
 });
 
 gametest('dimension_isolation', (test, fixture) => {
-  const { config } = fixture.open(definition);
+  const { config, close } = fixture.open(definition);
   const overworld = world.getDimension('overworld');
   const nether = world.getDimension('nether');
   const end = world.getDimension('the_end');
@@ -203,6 +204,7 @@ gametest('dimension_isolation', (test, fixture) => {
       config.world.options.count.set(9);
       config.world.counts.for(overworld.id).set(11);
       config.world.counts.for(nether.id).set(22);
+      close();
       reopened = fixture.open(definition).config;
       otherAddon = fixture.open(definition, `${fixture.namespace}_other`).config;
     })
@@ -218,7 +220,7 @@ gametest('dimension_isolation', (test, fixture) => {
 });
 
 gametest('player_isolation', (test, fixture) => {
-  const { config } = fixture.open(definition);
+  const { config, close } = fixture.open(definition);
   const first = fixture.player('first');
   const second = fixture.player('second');
   const original = config.player.for(first);
@@ -234,6 +236,7 @@ gametest('player_isolation', (test, fixture) => {
       config.player.forget(first);
       test.assert(config.player.for(first) !== original, 'forget releases the cached player tree');
       equal(test, config.player.for(first).tags.get(), ['first'], 'forget preserves storage');
+      close();
       reopened = fixture.open(definition).config;
     })
     .thenIdle(3)
@@ -336,8 +339,7 @@ gametest('service_stop', (test, fixture) => {
 });
 
 gametest('stop_before_load', (test, fixture) => {
-  fixture.database().collection('config-server', { schema: schema({ defaults: {} }) })
-    .for(world).set({ options: { count: 7 } });
+  fixture.seedWorld({ options: { count: 7 } });
 
   const { config, service } = fixture.open(definition);
   let heard = 0;

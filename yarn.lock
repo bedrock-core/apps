@@ -77,7 +77,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@bedrock-core/apps@workspace:."
   dependencies:
-    "@bedrock-core/bds-runner": "npm:^0.3.0"
+    "@bedrock-core/bds-runner": "npm:1.0.1"
     "@bedrock-core/builder": "npm:1.0.0-beta.1"
     "@bedrock-core/config": "workspace:*"
     "@bedrock-core/flexbox": "npm:^1.0.3"
@@ -102,16 +102,15 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@bedrock-core/bds-runner@npm:^0.3.0":
-  version: 0.3.0
-  resolution: "@bedrock-core/bds-runner@npm:0.3.0"
+"@bedrock-core/bds-runner@npm:1.0.1":
+  version: 1.0.1
+  resolution: "@bedrock-core/bds-runner@npm:1.0.1"
   dependencies:
-    jiti: "npm:^2.7.0"
     prismarine-nbt: "npm:^2.7.0"
     yauzl: "npm:^3.2.0"
   bin:
     bc-bds: bin/bc-bds.mjs
-  checksum: 10c0/c486a5e5ba2adec99923c01878b4348b3a594ea4e8827b3300d33072dc50266cd2217e8fef73228f9dcd0185e18fd6c9e867976af5c4dc86cddfba1acf4ff4b5
+  checksum: 10c0/6c3b0cd21c942e95153e3607a7ae06a39a6fd9acf8fdf81c21b6983e74bfa9dc19490c1e0478dd5d5aa4dc9309ae3cd118882e7ae7b21ffcfe4c7ed5e6db24a1
   languageName: node
   linkType: hard
 
@@ -129,7 +128,7 @@ __metadata:
     rolldown: "npm:1.4.0"
   bin:
     bc-builder: dist/src/cli.js
-  checksum: 10c0/75949ba695aeba680c3a75e3d137a82d3c3a9e2a41fb72fa3db8fdce3cf73b4d70efebdedefa46ed36748ca139a1f789b13e5380ee2020093dbd0eeba4195b50
+  checksum: 10c0/f6a92b063fa3bd418682415035bd622ada3b04fdece398320a60f39e29f4f5bd673e257e55dc9549c9651712499b02435152e5a71dab01b472a266073e6a79c5
   languageName: node
   linkType: hard
 
@@ -192,7 +191,7 @@ __metadata:
   peerDependencies:
     "@minecraft/server": ">=2.9.0 || >=2.10.0-0"
     "@minecraft/vanilla-data": 1.26.50 || 1.26.60 || 1.26.70 || 1.26.70-preview.26
-  checksum: 10c0/69286d9860d6df8b048657eca5dcb575880468702e80b64d8eca9b1bdaba60b44c30aef4c21830bd47ebabc945cffd45d210c41b8dd71c2eb8c38dca57485ee0
+  checksum: 10c0/1f28244db7b4933115dd1b1aed09ac36eb7ba9d2d85149bb7ada1f01daace12adfcaa9941da2f3588bb13b71610e7507697799ebbc2c9d77a335ef9e348e5f0b
   languageName: node
   linkType: hard
 
@@ -275,7 +274,7 @@ __metadata:
   peerDependenciesMeta:
     "@bedrock-core/builder":
       optional: true
-  checksum: 10c0/bfff6f1dc5355e051a6704e13ead10fcc02bde02e7fa0e93614a289255f5a79f6adca6f069832382081fe536e29ab6f70d81ceea0a3721ab7e36ab57b97533ca
+  checksum: 10c0/29f0d60a1791a8b7fdb34c94f2713a958b7887e512424c429f322e5e43279b2876da89a9aa612af726c9fb904f4c4ffd08e0eed8b3b452ea79ee848f39fdb725
   languageName: node
   linkType: hard
 
@@ -296,7 +295,7 @@ __metadata:
       optional: true
     "@bedrock-core/server-runtime":
       optional: true
-  checksum: 10c0/476c9c4df1b1f6d7a9ec9c65bd41c95376c7205b5c0f972088c9c5126fb86586943126f00bd69354c122568c8e6549f94f5def97e15918ff43f10beff8f4b5d9
+  checksum: 10c0/f2aca28124298f5fd6a9f2e09b695ad943cccd1c65d6654d4003a4f9f6d6cdf819c5e93ed7a4a843f5e16de5117fa734954dbf60728af7000b58d3cfee9d1243
   languageName: node
   linkType: hard
 
@@ -322,7 +321,7 @@ __metadata:
     "@bedrock-core/i18n": ^0.3.0 || ^0.4.0
     "@bedrock-core/navigation": ^0.16.0
     "@bedrock-core/ui-runtime": ^0.17.0
-  checksum: 10c0/829cd955b83037451608ca247f645f157402737c006289e3150ceceaa60bf8ced40ffa30d0a88a387cd1754cedbc515b1cd9c1dcd038e0a32700a0656adeadbd
+  checksum: 10c0/04a2814809d187f1dcf087b49fc1c460678a8cc55c21855f8369dfd27220154e3d2ca6b6b8bdc87d346490c404802543e2a2df31acea08c2cef418eb97f8fc97
   languageName: node
   linkType: hard
 
@@ -336,7 +335,7 @@ __metadata:
   peerDependencies:
     "@minecraft/server": ">=2.9.0 || >=2.10.0-0"
     "@minecraft/vanilla-data": 1.26.50 || 1.26.60 || 1.26.70 || 1.26.70-preview.26
-  checksum: 10c0/2904fabd15f008441ae4b2b0df5a231164ae84cc966aef892d959ab7be44ec8a1526e29f97c01444fd327fad136d225a801977db2e9b837892786df3e82dae1b
+  checksum: 10c0/ca50015ab54c52f6d19fe4c3339df40ace1e6a9c130d44ab02547e0fd265a3780a7d14f64a5152624ca39c771c57e3757962a55ac4c57b6f21d492c6721a7aff
   languageName: node
   linkType: hard
 
@@ -348,7 +347,7 @@ __metadata:
   peerDependencies:
     "@minecraft/server": ">=2.9.0 || >=2.10.0-0"
     "@minecraft/vanilla-data": 1.26.50 || 1.26.60 || 1.26.70 || 1.26.70-preview.26
-  checksum: 10c0/2fc6eff3eef5ee24f40b208417900bf03eeedf7de8c0d26b0595b4deb85ce024687a2d01984bcd76bc42b759f02b7422e36c0d36cd395e252d222a6dc874698e
+  checksum: 10c0/d0b07808facc2bace0c5e015a24cab2a048bc2e5ee7e566229ab14659958404591234bb5be0bbed0e5b6a665d09f4fca05cf0e788d7e547b4a29435de34cc5c4
   languageName: node
   linkType: hard
 
@@ -365,7 +364,7 @@ __metadata:
     "@minecraft/server": ">=2.9.0 || >=2.10.0-0 || >=2.13.0-0"
     "@minecraft/server-ui": "*"
     "@minecraft/vanilla-data": 1.26.50 || 1.26.60 || 1.26.70 || 1.26.70-preview.26
-  checksum: 10c0/d46b31342761851510a45408f4ef3fd7e488fde85a630e91d255ebaa6b306dcc59098da5597e2d3cdf6118dca5686278720a42c148a1e3a6f54a147363718c14
+  checksum: 10c0/3b6a8a253580ab021d38dfbe16eef4fbf550efee512ee384d72b0ef3ebd0b0d8443e833b8293016b0f747c06d840fb64d4073b042f4a3739c497aeb6f37704d3
   languageName: node
   linkType: hard
 
@@ -384,7 +383,7 @@ __metadata:
   peerDependenciesMeta:
     vitest:
       optional: true
-  checksum: 10c0/5748f8e86f854568d82a3dd7fbc9f68847d9587fda7fdad93c67c11803b9d17054b382fee92fe85f9475d4ea0670ef7882ae92a3489b1f0a35f9b99583e11aef
+  checksum: 10c0/879fb11fd70ea7887aaf4e4fe1f7089d7b0cc4210a39c06f877df30004acbdde6b53291091e883d9bf0cc2d41f8b6d63ed1fc2456247e38a471adba389a6abbd
   languageName: node
   linkType: hard
 
@@ -412,7 +411,7 @@ __metadata:
       optional: true
     eslint-plugin-react-hooks:
       optional: true
-  checksum: 10c0/316b35231a7df7f0b246393aac56f8e7b5cf375bf89ad51d0b4e6e8b32f1f2cac000824439ac2898b8302355e02a56c2ba2238f2cef04fc8cc45191803e124b5
+  checksum: 10c0/a7e6aac90ea23bd65d2bfb4d01fd46e07bb1e1dba8eb23811704da729c45f20cd7bc3341e698df8a367b7b191cc1f36bda1e6dea6a2dca766afb1e5df6167e7b
   languageName: node
   linkType: hard
 
@@ -2523,15 +2522,6 @@ __metadata:
     html-escaper: "npm:^2.0.0"
     istanbul-lib-report: "npm:^3.0.0"
   checksum: 10c0/d596317cfd9c22e1394f22a8d8ba0303d2074fe2e971887b32d870e4b33f8464b10f8ccbe6847808f7db485f084eba09e6c2ed706b3a978e4b52f07085b8f9bc
-  languageName: node
-  linkType: hard
-
-"jiti@npm:^2.7.0":
-  version: 2.7.0
-  resolution: "jiti@npm:2.7.0"
-  bin:
-    jiti: lib/jiti-cli.mjs
-  checksum: 10c0/1b1e2310a490dce1aeea3da5f5dfe18273516c20ce48be2e98eb8ea452d5f3dcc8fd0cfd6d28b4052a24c5dbab6e3089b2d7e79f0bce7915b10d750929563c42
   languageName: node
   linkType: hard
 
