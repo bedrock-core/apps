@@ -4,21 +4,21 @@ import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { run, setupProject } from '../../../../builder/test-support/project.ts';
+import { run, setupProject } from '@bedrock-core/builder/testing';
 
 async function project(t: TestContext) {
-  const workspace = fileURLToPath(new URL('../../../../', import.meta.url));
-  const fixture = join(workspace, 'apps/packages/test-fixtures/standalone');
+  const workspace = fileURLToPath(new URL('../../../', import.meta.url));
+  const fixture = join(workspace, 'packages/test-fixtures/standalone');
   const root = await setupProject(t, fileURLToPath(new URL('./fixture', import.meta.url)), {
-    '@bedrock-core/builder': join(workspace, 'builder'),
-    '@bedrock-core/config': join(workspace, 'apps/packages/config'),
-    '@bedrock-core/i18n': join(workspace, 'server/packages/i18n'),
-    '@bedrock-core/navigation': join(workspace, 'ui/packages/navigation'),
-    '@bedrock-core/ore-styled': join(workspace, 'ui/packages/ore-styled'),
-    '@bedrock-core/server-runtime': join(workspace, 'server/packages/server-runtime'),
-    '@bedrock-core/ui-compiler': join(workspace, 'ui/packages/ui-compiler'),
-    '@bedrock-core/ui-runtime': join(workspace, 'ui/packages/ui-runtime'),
-    '@minecraft': join(workspace, 'ui/node_modules/@minecraft'),
+    '@bedrock-core/builder': join(workspace, 'node_modules/@bedrock-core/builder'),
+    '@bedrock-core/config': join(workspace, 'packages/config'),
+    '@bedrock-core/i18n': join(workspace, 'node_modules/@bedrock-core/i18n'),
+    '@bedrock-core/navigation': join(workspace, 'node_modules/@bedrock-core/navigation'),
+    '@bedrock-core/ore-styled': join(workspace, 'node_modules/@bedrock-core/ore-styled'),
+    '@bedrock-core/server-runtime': join(workspace, 'node_modules/@bedrock-core/server-runtime'),
+    '@bedrock-core/ui-compiler': join(workspace, 'node_modules/@bedrock-core/ui-compiler'),
+    '@bedrock-core/ui-runtime': join(workspace, 'node_modules/@bedrock-core/ui-runtime'),
+    '@minecraft': join(workspace, 'node_modules/@minecraft'),
   });
 
   await copyFile(join(fixture, 'tsconfig.json'), join(root, 'tsconfig.json'));
