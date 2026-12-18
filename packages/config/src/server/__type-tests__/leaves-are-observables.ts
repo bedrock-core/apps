@@ -2,7 +2,7 @@
  * Config nodes satisfy the observable contract.
  *
  * The reactive primitive is three verbs — `get` / `set` / `subscribe` — and a config node is meant
- * to be one of the things that has them, so `useObservable(config.server.taxRate)` reads a config
+ * to be one of the things that has them, so `useObservable(config.world.taxRate)` reads a config
  * leaf the same way it reads an addon's own observable or a db document. Nothing imports anything
  * here: the guarantee is structural, which is what lets the UI package accept a config node without
  * depending on this one.

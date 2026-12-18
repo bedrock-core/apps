@@ -1,3 +1,4 @@
+import type { CollectionEntry, EntryOptions, ListLimits } from './server/schema';
 /**
  * The config vocabulary this package renders and edits.
  *
@@ -7,17 +8,20 @@
  */
 
 /** One editable setting, as the UI needs it. Fields beyond `type`/`label`/`default` are per-type. */
-export type EntrySchema = {
+export type EntrySchema = ListLimits & {
+  source?: string;
+  row?: CollectionEntry['row'];
+  optionLabels?: readonly string[];
+  suggestions?: EntryOptions;
   type: string;
   label: string;
-  default: unknown;
+  default?: unknown;
   description?: string;
   min?: number;
   max?: number;
   step?: number;
   maxLength?: number;
   options?: readonly string[];
-  maxItems?: number;
 };
 
 /** A flat schema: dot-path → entry. */
@@ -38,15 +42,5 @@ export type GroupMetaLike = {
  */
 export type FlatGroupsLike = Record<string, GroupMetaLike>;
 
-/**
- * The three layers a setting can live at, in the order they are offered.
- *
- * The array is the source and {@link ConfigScope} is derived from it, not the other way round.
- * Scopes have to be enumerated at runtime in several places — each addon's `scope` command enum,
- * the per-addon key enums, the permission table — and deriving the type means there is one
- * list to add to rather than a union plus however many arrays happen to mirror it.
- */
-export const CONFIG_SCOPES = ['server', 'dimension', 'player'] as const;
-
-/** One layer a setting can live at. */
-export type ConfigScope = typeof CONFIG_SCOPES[number];
+export { CONFIG_SCOPES } from './server/schema';
+export type { ConfigScopeName as ConfigScope } from './server/schema';

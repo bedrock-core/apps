@@ -20,11 +20,10 @@ describe('Config reset eligibility', () => {
   it('checks current permissions instead of retaining the opener permission', () => {
     const player = { id: 'viewer', playerPermissionLevel: 2 } as unknown as Player;
 
-    expect(canEditScope(player, 'server')).toBe(true);
+    expect(canEditScope(player, 'world')).toBe(true);
     expect(canEditScope(player, 'player', 'someone-else')).toBe(true);
     Object.assign(player, { playerPermissionLevel: 0 });
-    expect(canEditScope(player, 'server')).toBe(false);
-    expect(canEditScope(player, 'dimension', 'minecraft:overworld')).toBe(false);
+    expect(canEditScope(player, 'world')).toBe(false);
     expect(canEditScope(player, 'player', 'someone-else')).toBe(false);
     expect(canEditScope(player, 'player', player.id)).toBe(true);
   });

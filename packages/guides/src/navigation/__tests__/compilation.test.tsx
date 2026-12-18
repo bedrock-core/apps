@@ -120,6 +120,15 @@ describe('Guide static stack integration', { timeout: 30000 }, () => {
     expect(icons).toMatchObject([{ size: [16, 16], offset: [2, 2] }]);
     const items = row.filter(control => control.controls?.some(entry => Object.keys(entry).some(k => /^button_\d+$/.test(k))));
     expect(items).toMatchObject([{ size: ['100% - 4px', 20], offset: [2, 2] }]);
+    const marker = row.find(control => control.controls?.some(entry =>
+      entry.bg?.texture === 'textures/ui/ore-styled/dropdown/option/background_selected'));
+    expect(marker).toMatchObject({
+      size: ['100%', 20], visible: '#visible', property_bag: { '#visible': false },
+      bindings: expect.arrayContaining([expect.objectContaining({
+        binding_type: 'collection', binding_condition: 'always', binding_name_override: '#visible',
+        binding_name: "(('%.9s' * #form_button_text) = '§r§0§r')",
+      })]),
+    });
     const divider = row.find(control => control.controls?.some(entry =>
       entry.bg?.texture === 'textures/ui/ore-styled/divider/horizontal/default'));
     expect(divider).toMatchObject({ size: ['100%', 2], offset: [0, 24] });

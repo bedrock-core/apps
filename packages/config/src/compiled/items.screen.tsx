@@ -1,27 +1,11 @@
 /** @jsxImportSource @bedrock-core/ui-runtime */
-import { BODY, Card, FRAME, Header, HEADER_HEIGHT, Button as OreButton, theme } from '@bedrock-core/ore-styled';
+import { ConfigFrame, ConfigPage, type ConfigWindowProps } from './layout';
+import { Button as OreButton, theme } from '@bedrock-core/ore-styled';
 import type { DisplayText } from '@bedrock-core/i18n';
-import {
-  Image, List, Panel, Screen, Scroll, Text, useExit,
-  type FunctionComponent, type JSX, type PressEvent,
-} from '@bedrock-core/ui-runtime';
+import { Image, List, Panel, Scroll, Text, type FunctionComponent, type JSX, type PressEvent } from '@bedrock-core/ui-runtime';
 import { i18n } from '../i18n';
 
-/**
- * A list setting's items, as ONE compiled screen: the editor a section level
- * opens for the one entry type the native modal has no control for.
- *
- * A row is an item and the two things that can be done to it — edit, with the
- * word on the button, and remove — each a button of its own on the row's
- * right, so neither gesture is the row itself and the destructive one is not
- * the easy one to hit. Adding sits in the footer, fixed below the rows the way
- * a leaf keeps its Save: it is the screen's action, not one more row.
- *
- * Every item is live — the list is whatever the value holds now — and rows
- * beyond a page are reached by paging, since a compiled list has a fixed
- * number of rows.
- */
-
+/** List rows use their page offset for both movement and editing. */
 const { spacing } = theme.tokens;
 const row = theme.components.menuRow;
 
@@ -64,43 +48,44 @@ export interface ItemsListModel {
   page: number;
   pages: number;
   onEdit?: (index: number, event: PressEvent) => unknown;
+  onMove?: (index: number, direction: -1 | 1) => unknown;
+  canRemove?: boolean;
   onRemove?: (index: number, event: PressEvent) => unknown;
   onAdd?: (event: PressEvent) => unknown;
   onPage?: (page: number, event: PressEvent) => unknown;
   onBack?: (event: PressEvent) => unknown;
 }
 
-export interface ItemsListProps {
+export interface ItemsListProps extends ConfigWindowProps {
   model?: ItemsListModel;
 }
 
 const EMPTY_MODEL: ItemsListModel = { trail: '', rows: [], empty: '', canAdd: false, page: 1, pages: 1 };
 
-export const ItemsList: FunctionComponent<ItemsListProps> = ({ model = EMPTY_MODEL }: ItemsListProps): JSX.Element => {
-  const exit = useExit();
+export const ItemsList: FunctionComponent<ItemsListProps> = ({ model = EMPTY_MODEL, ...window }: ItemsListProps): JSX.Element => {
   const { rows, page, pages, canAdd } = model;
   const isEmpty = rows.length === 0;
   const paged = pages > 1;
-  const contentWidth = BODY.width - 2 * BODY_PADDING;
-  const listHeight = BODY.height - 2 * BODY_PADDING - PAGER_HEIGHT - ACTION_HEIGHT - 2 * spacing.xs;
 
   return (
-    <Screen>
-      <Card variant={'raised'} width={FRAME.width} height={FRAME.height} flexDirection={'column'} padding={0} gap={0}>
-        <Header trail={model.trail} onBack={(event): unknown => model.onBack?.(event)} onClose={exit} height={HEADER_HEIGHT} />
-        <Panel flexDirection={'column'} gap={spacing.xs} padding={BODY_PADDING} marginLeft={BODY.x} width={BODY.width} height={BODY.height}>
-          <Scroll width={contentWidth} height={listHeight}>
+    <ConfigFrame {...window}>
+      <ConfigPage trail={model.trail} onBack={model.onBack}>
+        <Panel flexGrow={1} flexBasis={0} width={'100%'}>
+          <Scroll width={'100%'} height={'100%'}>
             <List
               max={LIST_ROWS}
               items={rows}
               gap={ROW_GAP}
               row={(item: ItemsListRow | undefined, index: number): JSX.Element => (
                 <Panel width={'100%'} height={ROW_HEIGHT} flexDirection={'row'} alignItems={'center'} gap={spacing.xs}>
-                  <Panel flexGrow={1} flexShrink={1} width={0} justifyContent={'center'} paddingLeft={row.padding + spacing.xs}>
-                    <Text font={row.textStyle.font} scale={row.textStyle.scale} maxLength={ITEM_MAX}>{item?.title ?? ''}</Text>
+                  <Panel flexGrow={1} flexBasis={0} justifyContent={'center'} paddingLeft={row.padding + spacing.xs}>
+                    <Text live={true} width={'100%'} font={row.textStyle.font} scale={row.textStyle.scale} maxLength={ITEM_MAX} maxLines={1} overflow={'ellipsis'}>
+                      {item?.title ?? ''}
+                    </Text>
                   </Panel>
                   <OreButton
                     variant={'secondary'}
+                    transition={'forward'}
                     width={EDIT_WIDTH}
                     height={ROW_HEIGHT}
                     paddingTop={0}
@@ -119,48 +104,61 @@ export const ItemsList: FunctionComponent<ItemsListProps> = ({ model = EMPTY_MOD
                     paddingRight={0}
                     paddingTop={0}
                     paddingBottom={0}
+                    enabled={model.canRemove !== false}
                     onPress={(event): unknown => model.onRemove?.(index, event)}
                   >
                     <Image width={10} height={10} texture={ICON_REMOVE} />
                   </OreButton>
+                  {([-1, 1] as const).map(direction => (
+                    <OreButton
+                      variant={'contrast'}
+                      width={ROW_HEIGHT}
+                      height={ROW_HEIGHT}
+                      paddingLeft={0}
+                      paddingRight={0}
+                      paddingTop={0}
+                      paddingBottom={0}
+                      enabled={direction < 0 ? page > 1 || index > 0 : page < pages || index + 1 < rows.length}
+                      onPress={(): unknown => model.onMove?.(index, direction)}
+                    >
+                      <Image width={12} height={12} texture={direction < 0 ? 'textures/ui/up_arrow' : 'textures/ui/down_arrow'} />
+                    </OreButton>
+                  ))}
                 </Panel>
               )}
             />
           </Scroll>
           {/* Over the scroll rather than in it: a scroll whose only child is the list follows the live row count. */}
-          {isEmpty && (
-            <Panel position={'absolute'} left={BODY_PADDING} top={BODY_PADDING} width={contentWidth} height={listHeight} justifyContent={'center'} alignItems={'center'} padding={spacing.lg}>
-              <Text wordBreak={'break-word'} color={row.textStyle.mutedRgb} maxLength={EMPTY_MAX}>{model.empty}</Text>
-            </Panel>
-          )}
-          {paged && (
-            <Panel flexDirection={'row'} alignItems={'center'} justifyContent={'center'} gap={spacing.sm} height={PAGER_HEIGHT}>
-              <OreButton variant={'secondary'} width={PAGER_BUTTON} height={PAGER_HEIGHT} paddingLeft={0} paddingRight={0} paddingTop={0} paddingBottom={0} enabled={page > 1} onPress={(event): unknown => model.onPage?.(page - 1, event)}>
-                <Text>{`§0${t($ => $.paging.previous)}`}</Text>
-              </OreButton>
-              <Text maxLength={PAGE_MAX}>{t($ => $.paging.of, { page: String(page), pages: String(pages) })}</Text>
-              <OreButton variant={'secondary'} width={PAGER_BUTTON} height={PAGER_HEIGHT} paddingLeft={0} paddingRight={0} paddingTop={0} paddingBottom={0} enabled={page < pages} onPress={(event): unknown => model.onPage?.(page + 1, event)}>
-                <Text>{`§0${t($ => $.paging.next)}`}</Text>
-              </OreButton>
-            </Panel>
-          )}
-          {/* The screen's action, fixed under the rows. Carried rather than baked:
-              whether one more item fits is the value's to say, per present. */}
-          <OreButton
-            variant={'primary'}
-            width={contentWidth}
-            height={ACTION_HEIGHT}
-            justifyContent={'center'}
-            alignItems={'center'}
-            visible={canAdd}
-            liveVisible={true}
-            onPress={(event): unknown => model.onAdd?.(event)}
-          >
-            <Text>{`§f${t($ => $.list.add)}`}</Text>
+          <Panel visible={isEmpty} liveVisible={true} position={'absolute'} left={BODY_PADDING} top={BODY_PADDING} right={BODY_PADDING} bottom={BODY_PADDING} justifyContent={'center'} alignItems={'center'} padding={spacing.lg}>
+            <Text live={true} wordBreak={'break-word'} color={row.textStyle.mutedRgb} maxLength={EMPTY_MAX}>{model.empty}</Text>
+          </Panel>
+        </Panel>
+        <Panel visible={paged} liveVisible={true} flexDirection={'row'} alignItems={'center'} justifyContent={'center'} gap={spacing.sm} height={PAGER_HEIGHT}>
+          <OreButton variant={'secondary'} width={PAGER_BUTTON} height={PAGER_HEIGHT} paddingLeft={0} paddingRight={0} paddingTop={0} paddingBottom={0} enabled={page > 1} onPress={(event): unknown => model.onPage?.(page - 1, event)}>
+            <Text>{`§0${t($ => $.paging.previous)}`}</Text>
+          </OreButton>
+          <Text live={true} width={48} maxLength={PAGE_MAX}>{t($ => $.paging.of, { page: String(page), pages: String(pages) })}</Text>
+          <OreButton variant={'secondary'} width={PAGER_BUTTON} height={PAGER_HEIGHT} paddingLeft={0} paddingRight={0} paddingTop={0} paddingBottom={0} enabled={page < pages} onPress={(event): unknown => model.onPage?.(page + 1, event)}>
+            <Text>{`§0${t($ => $.paging.next)}`}</Text>
           </OreButton>
         </Panel>
-      </Card>
-    </Screen>
+        {/* The screen's action, fixed under the rows. Carried rather than baked:
+              whether one more item fits is the value's to say, per present. */}
+        <OreButton
+          variant={'primary'}
+          transition={'forward'}
+          width={'100%'}
+          height={ACTION_HEIGHT}
+          justifyContent={'center'}
+          alignItems={'center'}
+          visible={canAdd}
+          liveVisible={true}
+          onPress={(event): unknown => model.onAdd?.(event)}
+        >
+          <Text>{`§f${t($ => $.list.add)}`}</Text>
+        </OreButton>
+      </ConfigPage>
+    </ConfigFrame>
   );
 };
 

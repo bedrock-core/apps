@@ -8,7 +8,7 @@ import { register, type Test } from '@minecraft/server-gametest';
 import manifest from '../manifest.json';
 
 const definition = {
-  server: {
+  world: {
     options: {
       enabled: { type: 'boolean', default: true, label: 'Enabled' },
       count: { type: 'number', default: 2, min: 0, max: 10, label: 'Count' },
@@ -17,13 +17,18 @@ const definition = {
     details: {
       title: { type: 'string', default: 'base', maxLength: 8, label: 'Title' },
     },
-  },
-  dimension: {
-    count: { type: 'number', default: 1, min: 0, max: 100, label: 'Count' },
+    counts: {
+      type: 'collection', source: 'dimensions', label: 'Dimension counts',
+      row: { type: 'number', default: 1, min: 0, max: 100, label: 'Count' },
+    },
   },
   player: {
     options: { enabled: { type: 'boolean', default: true, label: 'Enabled' } },
     tags: { type: 'list', default: [], maxItems: 3, label: 'Tags' },
+    alerts: {
+      type: 'collection', source: 'dimensions', label: 'Alerts',
+      row: { enabled: { type: 'toggle', default: true, label: 'Enabled' } },
+    },
   },
 } satisfies ConfigDefinition;
 
@@ -125,12 +130,12 @@ gametest('initial_load', (test, fixture) => {
   const { config } = fixture.open(definition);
   const changes: number[][] = [];
 
-  fixture.cleanup(config.server.options.count.subscribe((next, prev) => { changes.push([next, prev]); }));
-  equal(test, config.server.options.count.get(), 2, 'registration defaults');
+  fixture.cleanup(config.world.options.count.subscribe((next, prev) => { changes.push([next, prev]); }));
+  equal(test, config.world.options.count.get(), 2, 'registration defaults');
   test.startSequence()
     .thenIdle(3)
     .thenExecute(() => {
-      equal(test, config.server.options.count.get(), 7, 'stored value after the first tick');
+      equal(test, config.world.options.count.get(), 7, 'stored value after the first tick');
       equal(test, changes, [[7, 2]], 'initial load notification');
     })
     .thenSucceed();
@@ -143,17 +148,17 @@ gametest('nested_list_storage', (test, fixture) => {
   test.startSequence()
     .thenIdle(3)
     .thenExecute(() => {
-      config.server.patch({ options: { enabled: false, count: 7 }, items: ['one', 'two'], details: { title: 'kept' } });
-      config.server.options.patch({ count: 99 });
-      service.local?.server.patch({ items: ['a', 'b', 'c', 'd'] });
-      equal(test, config.server.options.get(), { enabled: false, count: 10 }, 'deep patch and normalization');
+      config.world.patch({ options: { enabled: false, count: 7 }, items: ['one', 'two'], details: { title: 'kept' } });
+      config.world.options.patch({ count: 99 });
+      service.local?.world.patch({ items: ['a', 'b', 'c', 'd'] });
+      equal(test, config.world.options.get(), { enabled: false, count: 10 }, 'deep patch and normalization');
       reopened = fixture.open(definition).config;
     })
     .thenIdle(3)
     .thenExecute(() => {
-      equal(test, reopened.server.get(), { options: { enabled: false, count: 10 }, items: ['a', 'b', 'c'], details: { title: 'kept' } }, 'fresh database read');
-      reopened.server.items.set(['replacement']);
-      equal(test, reopened.server.items.get(), ['replacement'], 'list replacement');
+      equal(test, reopened.world.get(), { counts: {}, options: { enabled: false, count: 10 }, items: ['a', 'b', 'c'], details: { title: 'kept' } }, 'fresh database read');
+      reopened.world.items.set(['replacement']);
+      equal(test, reopened.world.items.get(), ['replacement'], 'list replacement');
     })
     .thenSucceed();
 });
@@ -165,21 +170,21 @@ gametest('reset_defaults', (test, fixture) => {
   test.startSequence()
     .thenIdle(3)
     .thenExecute(() => {
-      config.server.patch({ options: { enabled: false, count: 8 }, items: ['changed'], details: { title: 'kept' } });
-      service.local?.server.patch({ options: { count: undefined } });
-      equal(test, config.server.options.get(), { enabled: false, count: 2 }, 'one leaf reset');
-      config.server.options.set({ enabled: true, count: 2 });
-      equal(test, config.server.details.title.get(), 'kept', 'group replacement preserves siblings');
-      equal(test, config.server.items.get(), ['changed'], 'group replacement preserves lists');
-      config.server.set({ options: { enabled: true, count: 2 }, items: ['base'], details: { title: 'base' } });
-      reopened = fixture.open({ ...definition, server: {
-        ...definition.server,
-        options: { ...definition.server.options, count: { ...definition.server.options.count, default: 3 } },
+      config.world.patch({ options: { enabled: false, count: 8 }, items: ['changed'], details: { title: 'kept' } });
+      service.local?.world.patch({ options: { count: undefined } });
+      equal(test, config.world.options.get(), { enabled: false, count: 2 }, 'one leaf reset');
+      config.world.options.set({ enabled: true, count: 2 });
+      equal(test, config.world.details.title.get(), 'kept', 'group replacement preserves siblings');
+      equal(test, config.world.items.get(), ['changed'], 'group replacement preserves lists');
+      config.world.set({ counts: {}, options: { enabled: true, count: 2 }, items: ['base'], details: { title: 'base' } });
+      reopened = fixture.open({ ...definition, world: {
+        ...definition.world,
+        options: { ...definition.world.options, count: { ...definition.world.options.count, default: 3 } },
       } }).config;
     })
     .thenIdle(3)
     .thenExecute(() => {
-      equal(test, reopened.server.get(), { options: { enabled: true, count: 3 }, items: ['base'], details: { title: 'base' } }, 'reset leaves no stored override');
+      equal(test, reopened.world.get(), { counts: {}, options: { enabled: true, count: 3 }, items: ['base'], details: { title: 'base' } }, 'reset leaves no stored override');
     })
     .thenSucceed();
 });
@@ -195,19 +200,19 @@ gametest('dimension_isolation', (test, fixture) => {
   test.startSequence()
     .thenIdle(3)
     .thenExecute(() => {
-      config.server.options.count.set(9);
-      config.dimension.for(overworld).count.set(11);
-      config.dimension.for(nether).count.set(22);
+      config.world.options.count.set(9);
+      config.world.counts.for(overworld.id).set(11);
+      config.world.counts.for(nether.id).set(22);
       reopened = fixture.open(definition).config;
       otherAddon = fixture.open(definition, `${fixture.namespace}_other`).config;
     })
     .thenIdle(3)
     .thenExecute(() => {
-      equal(test, reopened.dimension.for(world.getDimension(overworld.id)).count.get(), 11, 'overworld persisted');
-      equal(test, reopened.dimension.for(world.getDimension(nether.id)).count.get(), 22, 'nether persisted');
-      equal(test, reopened.dimension.for(end).count.get(), 1, 'unwritten dimension');
-      equal(test, reopened.server.options.count.get(), 9, 'server scope isolation');
-      equal(test, otherAddon.dimension.for(overworld).count.get(), 1, 'addon namespace isolation');
+      equal(test, reopened.world.counts.for(overworld.id).get(), 11, 'overworld persisted');
+      equal(test, reopened.world.counts.for(nether.id).get(), 22, 'nether persisted');
+      equal(test, reopened.world.counts.for(end.id).get(), 1, 'unwritten dimension');
+      equal(test, reopened.world.options.count.get(), 9, 'world scope isolation');
+      equal(test, otherAddon.world.counts.for(overworld.id).get(), 1, 'addon namespace isolation');
     })
     .thenSucceed();
 });
@@ -224,6 +229,7 @@ gametest('player_isolation', (test, fixture) => {
     .thenExecute(() => {
       test.assert(config.player.for(first) === original, 'player tree is stable by identity');
       original.patch({ options: { enabled: false }, tags: ['first'] });
+      original.alerts.for('minecraft:nether').enabled.set(false);
       config.player.for(second).tags.set(['second']);
       config.player.forget(first);
       test.assert(config.player.for(first) !== original, 'forget releases the cached player tree');
@@ -232,8 +238,9 @@ gametest('player_isolation', (test, fixture) => {
     })
     .thenIdle(3)
     .thenExecute(() => {
-      equal(test, reopened.player.for(first).get(), { options: { enabled: false }, tags: ['first'] }, 'first player persisted');
-      equal(test, reopened.player.for(second).get(), { options: { enabled: true }, tags: ['second'] }, 'second player persisted');
+      equal(test, reopened.player.for(first).get(), { options: { enabled: false }, tags: ['first'], alerts: { 'minecraft:nether': { enabled: false } } }, 'first player persisted');
+      equal(test, reopened.player.for(second).get(), { options: { enabled: true }, tags: ['second'], alerts: {} }, 'second player persisted');
+      equal(test, reopened.player.for(second).alerts.for('minecraft:nether').enabled.get(), true, 'personal row isolation');
     })
     .thenSucceed();
 });
@@ -248,16 +255,16 @@ gametest('projection_notifications', (test, fixture) => {
   test.startSequence()
     .thenIdle(3)
     .thenExecute(() => {
-      fixture.cleanup(config.server.options.count.subscribe((next, prev) => { leaves.push([next, prev]); }));
-      fixture.cleanup(config.server.items.subscribe((next) => { lists.push([...next]); }));
-      fixture.cleanup(config.server.options.subscribe(() => { groups++; }));
-      fixture.cleanup(config.server.subscribe(() => { roots++; }));
-      config.server.details.title.set('sibling');
+      fixture.cleanup(config.world.options.count.subscribe((next, prev) => { leaves.push([next, prev]); }));
+      fixture.cleanup(config.world.items.subscribe((next) => { lists.push([...next]); }));
+      fixture.cleanup(config.world.options.subscribe(() => { groups++; }));
+      fixture.cleanup(config.world.subscribe(() => { roots++; }));
+      config.world.details.title.set('sibling');
       equal(test, [groups, leaves.length, roots], [0, 0, 1], 'sibling notification isolation');
-      config.server.options.count.set(4);
-      config.server.options.count.set(4);
-      config.server.items.set(['next']);
-      config.server.items.set(['next']);
+      config.world.options.count.set(4);
+      config.world.options.count.set(4);
+      config.world.items.set(['next']);
+      config.world.items.set(['next']);
       equal(test, leaves, [[4, 2]], 'leaf previous and next values');
       equal(test, lists, [['next']], 'structurally equal lists are silent');
       equal(test, [groups, roots], [1, 3], 'group and root changes');
@@ -274,22 +281,22 @@ gametest('observable_unsubscribe', (test, fixture) => {
   test.startSequence()
     .thenIdle(3)
     .thenExecute(() => {
-      const release = config.server.options.count.subscribe((next) => { first.push(next); });
-      const doubled = computed(() => config.server.options.count.get() * 2, [config.server.options.count]);
+      const release = config.world.options.count.subscribe((next) => { first.push(next); });
+      const doubled = computed(() => config.world.options.count.get() * 2, [config.world.options.count]);
 
       fixture.cleanup(release);
-      fixture.cleanup(config.server.options.count.subscribe((next) => { second.push(next); }));
+      fixture.cleanup(config.world.options.count.subscribe((next) => { second.push(next); }));
       fixture.cleanup(() => { doubled.dispose(); });
       fixture.cleanup(doubled.subscribe((next) => { derived.push(next); }));
-      config.server.options.count.set(4);
+      config.world.options.count.set(4);
       release();
       release();
-      config.server.options.count.set(5);
+      config.world.options.count.set(5);
       equal(test, first, [4], 'unsubscribed listener');
       equal(test, second, [4, 5], 'independent listener');
       equal(test, derived, [8, 10], 'observable composition');
       doubled.dispose();
-      config.server.options.count.set(6);
+      config.world.options.count.set(6);
       equal(test, derived, [8, 10], 'disposed computed');
     })
     .thenSucceed();
@@ -297,33 +304,33 @@ gametest('observable_unsubscribe', (test, fixture) => {
 
 gametest('service_stop', (test, fixture) => {
   const { db, config, service } = fixture.open(definition);
-  const dimension = config.dimension.for(test.getDimension());
+  const count = config.world.counts.for(test.getDimension().id);
   const player = config.player.for(fixture.player('stopped'));
   let heard = 0;
 
   test.startSequence()
     .thenIdle(3)
     .thenExecute(() => {
-      fixture.cleanup(config.server.options.count.subscribe(() => { heard++; }));
-      fixture.cleanup(config.server.options.subscribe(() => { heard++; }));
-      fixture.cleanup(config.server.subscribe(() => { heard++; }));
-      fixture.cleanup(dimension.count.subscribe(() => { heard++; }));
+      fixture.cleanup(config.world.options.count.subscribe(() => { heard++; }));
+      fixture.cleanup(config.world.options.subscribe(() => { heard++; }));
+      fixture.cleanup(config.world.subscribe(() => { heard++; }));
+      fixture.cleanup(count.subscribe(() => { heard++; }));
       fixture.cleanup(player.options.enabled.subscribe(() => { heard++; }));
-      config.server.options.count.set(4);
-      dimension.count.set(4);
+      config.world.options.count.set(4);
+      count.set(4);
       player.options.enabled.set(false);
-      equal(test, heard, 5, 'live subscriptions');
+      equal(test, heard, 6, 'live subscriptions');
       service.stop();
       service.stop();
-      fixture.cleanup(config.server.options.count.subscribe(() => { heard++; }));
-      stopped(test, () => { config.server.options.count.set(5); }, 'stopped server scope cannot write');
-      stopped(test, () => { dimension.count.set(5); }, 'stopped dimension scope cannot write');
+      fixture.cleanup(config.world.options.count.subscribe(() => { heard++; }));
+      stopped(test, () => { config.world.options.count.set(5); }, 'stopped world scope cannot write');
+      stopped(test, () => { count.set(5); }, 'stopped collection row cannot write');
       stopped(test, () => { player.options.enabled.set(true); }, 'stopped player scope cannot write');
       const document = db.find('config-server')?.for(world);
 
       test.assert(document !== undefined && document.get() !== undefined, 'service stop preserves the borrowed database');
       document?.patch({ options: { count: 5 } });
-      equal(test, heard, 5, 'stopped service subscriptions');
+      equal(test, heard, 6, 'stopped service subscriptions');
     })
     .thenSucceed();
 });
@@ -335,7 +342,7 @@ gametest('stop_before_load', (test, fixture) => {
   const { config, service } = fixture.open(definition);
   let heard = 0;
 
-  fixture.cleanup(config.server.options.count.subscribe(() => { heard++; }));
+  fixture.cleanup(config.world.options.count.subscribe(() => { heard++; }));
   service.stop();
   test.startSequence()
     .thenIdle(3)
@@ -361,22 +368,22 @@ gametest('runtime_stop', (test, fixture) => {
   test.startSequence()
     .thenIdle(3)
     .thenExecute(() => {
-      fixture.cleanup(config.server.options.count.subscribe(() => { heard++; }));
-      config.server.options.count.set(4);
+      fixture.cleanup(config.world.options.count.subscribe(() => { heard++; }));
+      config.world.options.count.set(4);
       equal(test, heard, 1, 'live declaration subscription');
       runtime.uninstall(declaration);
       test.assert(runtime.service('core:config') === service && service.local === undefined, 'uninstall preserves the empty prewarmed service');
-      stopped(test, () => { config.server.options.count.set(5); }, 'uninstall closes the old typed scopes');
+      stopped(test, () => { config.world.options.count.set(5); }, 'uninstall closes the old typed scopes');
       replacement = runtime.install(declaration);
     })
     .thenIdle(3)
     .thenExecute(() => {
-      equal(test, replacement.server.options.count.get(), 4, 'reinstall reads the persisted definition');
-      replacement.server.options.count.set(5);
+      equal(test, replacement.world.options.count.get(), 4, 'reinstall reads the persisted definition');
+      replacement.world.options.count.set(5);
       equal(test, heard, 1, 'reinstall does not reactivate old subscriptions');
 
       runtime.stop();
-      stopped(test, () => { replacement.server.options.count.set(6); }, 'runtime stop closes config storage');
+      stopped(test, () => { replacement.world.options.count.set(6); }, 'runtime stop closes config storage');
       equal(test, heard, 1, 'runtime stop tears down config subscriptions');
       test.assert(runtime.service('core:config') === undefined, 'runtime releases the config service');
     })

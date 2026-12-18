@@ -4,16 +4,16 @@
  * `core.register()`.
  *
  * ```ts
- * import { registerConfig } from '@bedrock-core/apps/config';
+ * import { registerConfig } from '@bedrock-core/config';
  *
  * const { config } = core.register({ manifest, config: registerConfig(definition) });
  *
- * config.server.taxRate.get();
+ * config.world.taxRate.get();
  * config.open(player);
  * ```
  *
  * It takes the definition because the definition IS the declaration: the runtime installs the
- * scopes from it, and the ui-compiler filter reads it out of this very call to shape one screen
+ * scopes from it, and the Config plugin reads this call to shape one screen
  * per section. An addon that wants the settings and none of the screens imports the lighter half
  * under the same field name, from `@bedrock-core/config/server`.
  *
@@ -24,31 +24,32 @@
  * player permissions before rendering. Navigation carries the destination history
  * when another realm opens that entry.
  */
-import { back, closeUi, navigateAsync } from '@bedrock-core/navigation';
+import { back, closeUi, navigateAsync, type DestinationOptions } from '@bedrock-core/navigation';
 import { navigation } from '@bedrock-core/navigation/core';
-import type { ScreenLocation } from '@bedrock-core/navigation/runtime';
+import { waitForTransition } from '@bedrock-core/ui-runtime';
 import type { Declaration, Installation, Runtime } from '@bedrock-core/server-runtime';
 import type { Player } from '@minecraft/server';
 import { registerConfig as registerSubsystem, configOf, type Config, type ConfigDefinition } from './server';
 import { registerAddonCommands } from './commands/addon';
 import { clampTarget, isOperator } from './permissions';
 import { getScopeValues } from './config/values';
+import type { ConfigSources } from './config/sources';
 import {
-  canPresentMenuList, canPresentScopePicker, isSectionLevel, openLevel,
-  presentConfigNavigation, presentEntityRoster, presentListEditor, presentScopePicker, presentShapedEditor,
-  trailOf, type SectionListOpeners, type SectionTarget,
+  canPresentMenuList, canPresentPlayerRoot, canPresentScopePicker, isSectionLevel, presentPlayerRoot, presentSectionList,
+  presentEntityRoster, presentListEditor, presentScopePicker, presentShapedEditor,
+  trailOf, type ConfigPresentation, type SectionListOpeners, type SectionTarget,
 } from './compiled/configHost';
 import { i18n } from './i18n';
-import { configParameters, type ConfigTarget } from './target';
+import { CONFIG_APP, configParameters, type ConfigTarget } from './target';
 
-/** The name this app announces itself under, and the kind of target it serves. */
-export const CONFIG_APP = 'config';
+export { CONFIG_APP };
 
 /** The module the build bakes for this app. */
 export const CONFIG_COMPILED = '@bedrock-core/config/compiled';
 
 /** Options for {@link registerConfig}. */
 export interface ConfigOptions {
+  sources?: ConfigSources;
   /**
    * Register this addon's `<namespace>:config` and `<namespace>:configat` commands
    * (see `commands/addon.ts`). On by default.
@@ -82,8 +83,7 @@ export type ConfigApp<I extends ConfigDefinition> = Config<I> & {
 /** What `registerConfig(definition)` hands `register()`: the installer, the definition, and the app it is. */
 export interface ConfigAppDeclaration<I extends ConfigDefinition> extends Declaration<ConfigApp<I>> {
   /**
-   * The definition as written. An addon's BUILD reads it here — the config screens a section gets
-   * are shaped from the same declaration the runtime installs, so the schema is stated once.
+   * The same schema used to generate screens and install the runtime scopes.
    */
   readonly definition: I;
   /** Which app this is, for a build that shapes screens from what the addon declared. */
@@ -96,8 +96,8 @@ export interface ConfigAppDeclaration<I extends ConfigDefinition> extends Declar
 }
 
 /** Declare this addon's config: the scopes, their entries, the screens, and the show method. */
-export function registerConfig<I extends ConfigDefinition>(definition: I, options: ConfigOptions = {}): ConfigAppDeclaration<I> {
-  const base = registerSubsystem(definition);
+export function registerConfig<const I extends ConfigDefinition>(definition: I, options: ConfigOptions = {}): ConfigAppDeclaration<I> {
+  const base = registerSubsystem(definition, options.sources);
 
   return {
     definition,
@@ -108,14 +108,18 @@ export function registerConfig<I extends ConfigDefinition>(definition: I, option
       const realm = navigation(core);
 
       const open = (player: Player, target: Partial<Omit<ConfigTarget, 'kind'>> = {}): Promise<void> =>
-        draw(core, player, { kind: CONFIG_APP, addonId: core.id, ...target }, false);
+        draw(core, player, { kind: CONFIG_APP, addonId: core.id, ...target }, {});
 
-      lifetime.defer(realm.register({ key: `${core.id}:${CONFIG_APP}`, kind: 'custom', parameters: configParameters }, (player, { params, location }) =>
-        drawHere(core, player, { ...params, kind: CONFIG_APP, addonId: core.id }, location),
-      ));
+      lifetime.defer(realm.register({ key: `${core.id}:${CONFIG_APP}`, kind: 'custom', parameters: configParameters }, (player, { params, location, transition }) => {
+        const { focus, ...target } = params ?? {};
+
+        return drawHere(core, player, { ...target, kind: CONFIG_APP, addonId: core.id }, {
+          location, enter: transition?.enter, focus: typeof focus === 'string' ? focus : undefined,
+        });
+      }));
 
       if (options.commands !== false) {
-        registerAddonCommands(core, (player, args) => { void draw(core, player, { kind: CONFIG_APP, ...args }); });
+        registerAddonCommands(core, (player, args) => { void draw(core, player, { kind: CONFIG_APP, ...args }, { resetHistory: true }); });
       }
 
       return { value: Object.assign(scopes, { open }) };
@@ -124,7 +128,7 @@ export function registerConfig<I extends ConfigDefinition>(definition: I, option
 }
 
 /** Resolves the selected owner's config entry before rebuilding its private models. */
-function draw(core: Runtime, player: Player, target: ConfigTarget, replace = true): Promise<void> {
+function draw(core: Runtime, player: Player, target: ConfigTarget, options: Pick<DestinationOptions, 'replace' | 'resetHistory' | 'transition'>, focus?: string): Promise<void> {
   const realm = navigation(core);
   const addonId = target.addonId ?? core.id;
   const entry = realm.screens.find(addonId, CONFIG_APP);
@@ -137,22 +141,44 @@ function draw(core: Runtime, player: Player, target: ConfigTarget, replace = tru
 
   const params = Object.fromEntries(Object.entries(target).filter(([name, value]) => name !== 'kind' && name !== 'addonId' && value !== undefined));
 
-  return navigateAsync(entry.key, player, { params, replace }).then(() => undefined);
+  if (focus !== undefined) { params.focus = focus; }
+
+  return navigateAsync(entry.key, player, { params, ...options }).then(() => undefined);
 }
 
-function drawHere(core: Runtime, player: Player, target: ConfigTarget, location?: ScreenLocation): boolean {
+/** The owner rebuilds each level after the outgoing native form has finished its exit. */
+async function move(core: Runtime, player: Player, target: ConfigTarget, focus?: string): Promise<void> {
+  if (await waitForTransition(player)) {
+    await draw(core, player, target, { replace: true, ...focus !== undefined && { transition: { enter: 'back' } } }, focus);
+  }
+}
+
+function drawHere(core: Runtime, player: Player, target: ConfigTarget, view: ConfigPresentation): boolean {
   const addonId = core.id;
   const clamped = clampTarget({ ...target, addonId }, player);
 
-  if (presentConfigNavigation(core, player, clamped, next => draw(core, player, next), () => leave(player), location)) { return true; }
+  const { enter } = view;
+  const sidebar = clamped.scope === undefined && (enter === 'up' || enter === 'down' || enter === 'fade');
 
-  // The compiled scope picker when this build carries it. Its rows come back here with the scope
-  // chosen, so the roster, the sections and the editor are reached the way a command reaches them.
+  if (!sidebar && enter !== 'back') { view = { ...view, enter: undefined }; }
+
+  if (clamped.scope === undefined && !isOperator(player)) {
+    if (!canPresentPlayerRoot()) {
+      missing(player, clamped);
+
+      return false;
+    }
+
+    presentPlayerRoot(core, player, { ...levelOpeners(core, player), back: () => leave(player) }, view);
+
+    return true;
+  }
+
   if (clamped.addonId !== undefined && clamped.scope === undefined && canPresentScopePicker()) {
     presentScopePicker(core, player, clamped.addonId, {
-      scope: (addonId, scope): Promise<void> => draw(core, player, { kind: CONFIG_APP, addonId, scope }),
+      scope: (addonId, scope): Promise<void> => move(core, player, { kind: CONFIG_APP, addonId, scope }),
       back: (): Promise<void> => leave(player),
-    });
+    }, view);
 
     return true;
   }
@@ -163,11 +189,11 @@ function drawHere(core: Runtime, player: Player, target: ConfigTarget, location?
   if (clamped.addonId !== undefined && clamped.scope !== undefined && clamped.list === undefined && canPresentMenuList()) {
     const { addonId, scope, scopeId } = clamped;
 
-    if ((scope === 'dimension' || scope === 'player') && scopeId === undefined) {
+    if (scope === 'player' && scopeId === undefined) {
       presentEntityRoster(core, player, { addonId, scope }, {
-        entity: (id, at, entityId): Promise<void> => draw(core, player, { kind: CONFIG_APP, addonId: id, scope: at, scopeId: entityId }),
-        back: (id): Promise<void> => draw(core, player, { kind: CONFIG_APP, addonId: id }),
-      });
+        entity: (id, at, entityId): Promise<void> => move(core, player, { kind: CONFIG_APP, addonId: id, scope: at, scopeId: entityId }),
+        back: (id): Promise<void> => move(core, player, { kind: CONFIG_APP, addonId: id }, scope),
+      }, view);
 
       return true;
     }
@@ -181,7 +207,7 @@ function drawHere(core: Runtime, player: Player, target: ConfigTarget, location?
     };
 
     if (isSectionLevel(core, level)) {
-      openLevel(core, player, level, levelOpeners(core, player));
+      presentSectionList(core, player, level, levelOpeners(core, player), view);
 
       return true;
     }
@@ -192,13 +218,13 @@ function drawHere(core: Runtime, player: Player, target: ConfigTarget, location?
   // A list setting is a screen of its items rather than a form: the native modal has no control
   // for one. It needs the values, which is why it is reached from here rather than with the
   // section screens above.
-  if (values !== undefined && presentCompiledList(core, player, clamped, values)) {
+  if (values !== undefined && presentCompiledList(core, player, clamped, values, view)) {
     return true;
   }
 
   // The screen this addon's build shaped for the section, when it carries one: everything about
   // the section is baked into it, so only the values travel.
-  if (values !== undefined && presentShaped(core, player, clamped, values)) {
+  if (values !== undefined && presentShaped(core, player, clamped, values, view)) {
     return true;
   }
 
@@ -215,23 +241,23 @@ function leave(player: Player): Promise<void> {
 
 /** Where a level of the tree sends its presses: every one comes back through {@link draw}. */
 const levelOpeners = (core: Runtime, player: Player): SectionListOpeners => ({
-  editor: ({ addonId, scope, entityId, path, trail }): Promise<void> =>
-    draw(core, player, { kind: CONFIG_APP, addonId, scope, scopeId: entityId, path, trail }),
+  level: ({ addonId, scope, entityId, path, trail }, focus): Promise<void> =>
+    move(core, player, !path && !isOperator(player)
+      ? { kind: CONFIG_APP, addonId }
+      : { kind: CONFIG_APP, addonId, scope, scopeId: entityId, path, trail }, focus),
   list: ({ addonId, scope, entityId, key, trail }): Promise<void> =>
-    draw(core, player, { kind: CONFIG_APP, addonId, scope, scopeId: entityId, list: key, trail }),
+    move(core, player, { kind: CONFIG_APP, addonId, scope, scopeId: entityId, list: key, trail }),
   back: ({ addonId, scope, entityId }): Promise<void> =>
-    !isOperator(player)
-      ? leave(player)
-      : draw(core, player, scope === 'server' || entityId === undefined
-          ? { kind: CONFIG_APP, addonId }
-          : { kind: CONFIG_APP, addonId, scope }),
+    move(core, player, !isOperator(player) || scope === 'world' || entityId === undefined
+      ? { kind: CONFIG_APP, addonId }
+      : { kind: CONFIG_APP, addonId, scope }, entityId ?? scope),
 });
 
 /**
  * Shows the section on the screen this addon's build shaped for it, when there is one. False when
  * something more general has to draw it.
  */
-function presentShaped(core: Runtime, player: Player, target: ConfigTarget, values: Record<string, unknown>): boolean {
+function presentShaped(core: Runtime, player: Player, target: ConfigTarget, values: Record<string, unknown>, view: ConfigPresentation): boolean {
   if (target.addonId === undefined || target.scope === undefined || target.list !== undefined) { return false; }
 
   const { addonId, scope, scopeId } = target;
@@ -245,16 +271,16 @@ function presentShaped(core: Runtime, player: Player, target: ConfigTarget, valu
   // same step every level's own back takes.
   const up = (): unknown => (path === ''
     ? openers.back(level)
-    : openers.editor({ ...level, path: path.slice(0, Math.max(0, path.lastIndexOf('.'))), trail: trail.slice(0, -1) }));
+    : openers.level({ ...level, path: path.slice(0, Math.max(0, path.lastIndexOf('.'))), trail: trail.slice(0, -1) }, path));
 
-  return presentShapedEditor(core, player, level, values, up);
+  return presentShapedEditor(core, player, level, values, up, view);
 }
 
 /**
  * Shows the compiled list editor when this build carries it and the target names a list. False
  * when this build has no compiled menu host.
  */
-function presentCompiledList(core: Runtime, player: Player, target: ConfigTarget, values: Record<string, unknown>): boolean {
+function presentCompiledList(core: Runtime, player: Player, target: ConfigTarget, values: Record<string, unknown>, view: ConfigPresentation): boolean {
   if (target.addonId === undefined || target.scope === undefined || target.list === undefined) { return false; }
 
   if (!canPresentMenuList()) { return false; }
@@ -262,7 +288,7 @@ function presentCompiledList(core: Runtime, player: Player, target: ConfigTarget
   const { addonId, scope, scopeId, list } = target;
   const trail = target.trail ?? trailOf(core, { addonId, scope, entityId: scopeId, path: list });
 
-  presentListEditor(core, player, { addonId, scope, entityId: scopeId, path: '', key: list, trail }, values, levelOpeners(core, player));
+  presentListEditor(core, player, { addonId, scope, entityId: scopeId, path: '', key: list, trail }, values, levelOpeners(core, player), view);
 
   return true;
 }
@@ -277,8 +303,8 @@ function presentCompiledList(core: Runtime, player: Player, target: ConfigTarget
 function valuesFor(core: Runtime, target: ConfigTarget): Record<string, unknown> | undefined {
   if (target.scope === undefined || configOf(core).local === undefined) { return undefined; }
 
-  // Only the server scope identifies itself; the other two need to know which entity.
-  if (target.scope !== 'server' && target.scopeId === undefined) { return undefined; }
+  // Player settings require the selected player ID.
+  if (target.scope !== 'world' && target.scopeId === undefined) { return undefined; }
 
   return getScopeValues(core, target.scope, target.scopeId);
 }

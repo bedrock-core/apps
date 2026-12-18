@@ -16,7 +16,7 @@ import {
   listEntries,
 } from '../schema';
 import type { EntrySchema, FlatGroupsLike, FlatSchemaLike } from '../../types';
-import { validateConfigSchema } from '../../server/schema';
+import { validateConfigSchema, validateDefinition } from '../../server/schema';
 
 const bool = (label: string): EntrySchema => ({ type: 'boolean', label, default: true });
 const list = (label: string): EntrySchema => ({ type: 'list', label, default: '[]' });
@@ -169,13 +169,7 @@ describe('a three-level schema, as the runtime flattens it', () => {
   });
 });
 
-/**
- * Lists are the reason buttons-vs-form is not simply "does this level have entries".
- *
- * A list has no native modal control, so it never needed the form — stranding it on one is what
- * forced the old read-only fallback. `multiselect` looks similar (its value is an array too) but
- * IS a form field: its options are fixed and known, so the modal draws one checkbox per option.
- */
+/** Only fixed choices can use a compiled modal control. */
 describe('lists vs form fields', () => {
   it('counts everything except a list as a form field', () => {
     expect(isFormField(bool('B'))).toBe(true);
@@ -198,7 +192,7 @@ describe('lists vs form fields', () => {
     expect(node.children.map(c => c.path)).toEqual(['chat']);
   });
 
-  it('still forces a form as soon as one real field is present', () => {
+  it('separates the General fields from the other destinations', () => {
     const node = buildSectionTree({ bans: list('Bans'), motd: bool('MOTD') });
 
     expect(isPureSection(node)).toBe(false);
@@ -220,19 +214,33 @@ describe('schema level kinds', () => {
   const freeList = { type: 'list' as const, default: [] as const, label: 'Blocked' };
 
   it('allows a navigation group containing child forms and lists', () => {
-    expect(() => validateConfigSchema('server', {
+    expect(() => validateConfigSchema('world', {
       settings: { general: { enabled: entry }, blocked: freeList },
     })).not.toThrow();
   });
 
-  it('rejects a level that mixes form fields with a child group', () => {
-    expect(() => validateConfigSchema('server', {
-      display: { enabled: entry, advanced: { enabled: entry } },
-    })).toThrow('config schema: "server.display" mixes form fields with child groups or list settings; move the form fields into their own child group');
+  it('keeps form fields alongside both kinds of destination', () => {
+    expect(() => validateConfigSchema('world', {
+      enabled: entry, advanced: { enabled: entry }, blocked: freeList,
+    })).not.toThrow();
+  });
+});
+
+describe('Config definitions', () => {
+  it('accepts independent roots and rejects unknown scopes even in a mixed declaration', () => {
+    const mixed = { world: {}, extra: {} };
+
+    expect(() => validateDefinition({ player: {} })).not.toThrow();
+    expect(() => validateDefinition({ world: {} })).not.toThrow();
+    expect(() => validateDefinition(mixed)).toThrow('Unknown config scope extra');
   });
 
-  it('rejects a level that mixes form fields with a list', () => {
-    expect(() => validateConfigSchema('dimension', { enabled: entry, blocked: freeList }))
-      .toThrow('config schema: "dimension" mixes form fields with child groups or list settings; move the form fields into their own child group');
+  it('requires an editable row and validates nested settings', () => {
+    const base = { type: 'collection', label: 'Rules', source: 'dimensions' } as const;
+
+    expect(() => validateDefinition({ world: { rules: { ...base, row: {} } } })).toThrow('editable row');
+    expect(() => validateDefinition({ player: { rules: { ...base, row: {
+      nested: { rate: { type: 'number', label: 'Rate', min: 2, default: 1 } },
+    } } } })).toThrow('player.rules.row.nested.rate');
   });
 });

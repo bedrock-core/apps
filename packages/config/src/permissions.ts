@@ -3,7 +3,7 @@
  *
  * Every config opener clamps public route parameters before rendering. A
  * non-operator can reach only their own player scope, including when another
- * realm requests a server scope or a different player's settings.
+ * realm requests a world scope or a different player's settings.
  */
 import { isOperator } from '@bedrock-core/server-runtime';
 import type { Player } from '@minecraft/server';
@@ -22,16 +22,11 @@ export function canEditScope(player: Player, scope: ConfigScope, entityId?: stri
   return isOperator(player) || (scope === 'player' && entityId === player.id);
 }
 
-/**
- * Narrow a requested target to what the player may actually open.
- *
- * A non-operator asking for `server` — or for another player's settings — is silently pinned to
- * their own player scope rather than refused, because the useful thing to do when someone who
- * cannot edit the server opens the config is to show them the part they *can* edit. Pinning both
- * `scope` and `scopeId` also deep-links straight past the scope pickers, so a plain `:config`
- * drops a normal player onto their own settings and the screens they cannot use never enter the
- * stack.
- */
+/** Keep the addon root accessible. Bind every personal editor to its viewer. */
 export function clampTarget(target: ConfigTarget, player: Player): ConfigTarget {
-  return isOperator(player) ? target : { ...target, scope: 'player', scopeId: player.id };
+  if (isOperator(player)) { return target; }
+
+  if (target.scope !== 'player') { return { kind: target.kind, addonId: target.addonId }; }
+
+  return { ...target, scopeId: player.id };
 }

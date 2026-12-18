@@ -4,20 +4,24 @@
  * Everything here is pure and operates on the schema alone — no values, no world.
  */
 import type { EntrySchema, FlatGroupsLike, FlatSchemaLike } from '../types';
+import { isEntry, type CollectionRow, type SchemaGroup } from '../server/schema';
 import { buildNestedPatch } from './nested';
+
+/** A single field uses one control in the same editor as a group. */
+export function rowGroup(row: CollectionRow): SchemaGroup {
+  return isEntry(row) ? { value: row } : row;
+}
+
+export function rowPath(key: string): string {
+  return key + '.item';
+}
 
 /** Whether an entry has a native modal control, and so belongs in a form. */
 export function isFormField(entry: EntrySchema): boolean {
-  return entry.type !== 'list';
+  return entry.type !== 'list' && entry.type !== 'collection' && !entry.source;
 }
 
-/**
- * Split a scoped flat schema into form fields (editable in one native modal form) and lists.
- *
- * A list is the one entry type with no native modal control — there is nothing for a form to
- * draw — so it is edited on a screen of its own. `multiselect` is NOT in that camp despite also
- * holding an array: its option set is fixed and known, so it draws as one checkbox per option.
- */
+/** Split the fields of a compiled modal from entries that need a separate menu. */
 export function splitScalarsAndLists(schema: FlatSchemaLike): { scalars: FlatSchemaLike; lists: FlatSchemaLike } {
   const scalars: FlatSchemaLike = {};
   const lists: FlatSchemaLike = {};
@@ -39,7 +43,12 @@ export function splitScalarsAndLists(schema: FlatSchemaLike): { scalars: FlatSch
 export function schemaDefaultsPatch(schema: FlatSchemaLike): Record<string, unknown> {
   const flat: Record<string, unknown> = {};
 
-  for (const [key, entry] of Object.entries(schema)) { flat[key] = entry.default; }
+  for (const [key, entry] of Object.entries(schema)) {
+    if (entry.type === 'label') { continue; }
+
+    // DB merges objects recursively. A reset must remove the entire ID map.
+    flat[key] = entry.type === 'collection' ? undefined : entry.default;
+  }
 
   return buildNestedPatch(flat);
 }
@@ -111,12 +120,12 @@ export function formEntries(node: SectionNode): [string, EntrySchema][] {
   return node.entries.filter(([, entry]) => isFormField(entry));
 }
 
-/** The list entries of a section, each of which gets a row and a screen of its own. */
+/** Destinations include free lists, live choices and collections. */
 export function listEntries(node: SectionNode): [string, EntrySchema][] {
   return node.entries.filter(([, entry]) => !isFormField(entry));
 }
 
-/** Whether a section renders as a screen of buttons rather than as a form. */
+/** A menu with no General editor of its own. */
 export function isPureSection(node: SectionNode): boolean {
   return formEntries(node).length === 0 && (node.children.length > 0 || listEntries(node).length > 0);
 }

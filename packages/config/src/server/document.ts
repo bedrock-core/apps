@@ -8,8 +8,9 @@
  * the complete default document, and the write-time pass that coerces every value to what its
  * entry allows, drops the ones back at their default, and drops keys the schema does not name.
  */
-import type { ConfigEntry, ConfigValue, SchemaGroup } from './schema';
-import { childEntries, isEntry, optionValues } from './schema';
+import { mergeNested } from '../config/nested';
+import type { CollectionRow, ConfigEntry, ConfigValue, SchemaGroup } from './schema';
+import { childEntries, isEntry, isSafeId, isSource, listIssue, optionValues } from './schema';
 
 /** A scope's document: groups nest, leaves hold their value. */
 export type ConfigDocument = Record<string, unknown>;
@@ -19,7 +20,7 @@ export function defaultsOf(tree: SchemaGroup): ConfigDocument {
   const result: ConfigDocument = {};
 
   for (const [key, node] of childEntries(tree)) {
-    result[key] = isEntry(node) ? node.default : defaultsOf(node);
+    if (!isEntry(node)) { result[key] = defaultsOf(node); } else if (node.type !== 'label') { result[key] = node.type === 'collection' ? {} : node.default; }
   }
 
   return result;
@@ -33,6 +34,17 @@ export function normalizeAgainst(tree: SchemaGroup): (doc: ConfigDocument) => Co
   return (doc: ConfigDocument): ConfigDocument => overridesOf(tree, doc);
 }
 
+function isDocument(value: unknown): value is ConfigDocument {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** Fill defaults only for the selected row. The enclosing document stays sparse. */
+export function rowValue(row: CollectionRow, value: unknown): unknown {
+  if (isEntry(row)) { return value ?? row.default; }
+
+  return mergeNested(defaultsOf(row), isDocument(value) ? value : {});
+}
+
 function overridesOf(tree: SchemaGroup, doc: ConfigDocument): ConfigDocument {
   const result: ConfigDocument = {};
 
@@ -42,6 +54,34 @@ function overridesOf(tree: SchemaGroup, doc: ConfigDocument): ConfigDocument {
     if (value === undefined) { continue; }
 
     if (isEntry(node)) {
+      if (node.type === 'label') { continue; }
+
+      if (node.type === 'collection') {
+        const rows: ConfigDocument = {};
+
+        if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
+          for (const [id, row] of Object.entries(value)) {
+            if (!isSafeId(id)) { continue; }
+
+            if (isEntry(node.row)) {
+              if (row === undefined) { continue; }
+
+              const coerced = coerce(row, node.row);
+
+              if (!sameValue(coerced, node.row.default)) { rows[id] = coerced; }
+            } else if (isDocument(row)) {
+              const overrides = overridesOf(node.row, row);
+
+              if (Object.keys(overrides).length) { rows[id] = overrides; }
+            }
+          }
+        }
+
+        if (Object.keys(rows).length) { result[key] = rows; }
+
+        continue;
+      }
+
       const coerced = coerce(value, node);
 
       if (!sameValue(coerced, node.default)) { result[key] = coerced; }
@@ -58,32 +98,31 @@ function overridesOf(tree: SchemaGroup, doc: ConfigDocument): ConfigDocument {
 }
 
 /** `value` as the entry allows it, or the entry's default when it cannot be made to fit. */
-export function coerce(value: unknown, entry: ConfigEntry): ConfigValue {
+export function coerce(value: unknown, entry: Exclude<ConfigEntry, { type: 'collection' | 'label' }>): ConfigValue {
+  if (entry.type === 'toggle' || entry.type === 'boolean') { return typeof value === 'boolean' ? value : entry.default; }
+
+  if (entry.type === 'number' || entry.type === 'slider') {
+    const number = typeof value === 'number' ? value : Number(value);
+
+    if (!Number.isFinite(number)) { return entry.default; }
+
+    return Math.min(entry.max ?? Infinity, Math.max(entry.min ?? -Infinity, number));
+  }
+
+  if (entry.type === 'text' || entry.type === 'string') {
+    if (typeof value !== 'string') { return entry.default; }
+
+    return entry.maxLength !== undefined && value.length > entry.maxLength ? value.slice(0, entry.maxLength) : value;
+  }
+
   switch (entry.type) {
-    case 'boolean':
-      return typeof value === 'boolean' ? value : entry.default;
-
-    case 'number': {
-      const number = typeof value === 'number' ? value : Number(value);
-
-      if (!Number.isFinite(number)) { return entry.default; }
-
-      return Math.min(entry.max, Math.max(entry.min, number));
-    }
-
-    case 'string': {
-      if (typeof value !== 'string') { return entry.default; }
-
-      return entry.maxLength !== undefined && value.length > entry.maxLength ? value.slice(0, entry.maxLength) : value;
-    }
-
     case 'select':
-      return typeof value === 'string' && optionValues(entry.options).includes(value) ? value : entry.default;
+      return typeof value === 'string' && (isSource(entry.options) || optionValues(entry.options).includes(value)) ? value : entry.default;
 
     case 'multiselect': {
       const options = optionValues(entry.options);
 
-      return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string' && options.includes(item)) : entry.default;
+      return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string' && (isSource(entry.options) || options.includes(item))) : entry.default;
     }
 
     case 'list': {
@@ -91,8 +130,13 @@ export function coerce(value: unknown, entry: ConfigEntry): ConfigValue {
 
       const items = value.filter((item): item is string => typeof item === 'string');
 
-      return entry.maxItems !== undefined && items.length > entry.maxItems ? items.slice(0, entry.maxItems) : items;
+      const limited = entry.unique === false ? items : [...new Set(items)];
+      const result = limited.slice(0, entry.maxItems ?? limited.length);
+
+      return listIssue(entry, result) ? entry.default : result;
     }
+
+    default: return entry.default;
   }
 }
 
@@ -118,7 +162,7 @@ export function getIn(value: unknown, path: readonly string[]): unknown {
   let node = value;
 
   for (const key of path) {
-    if (typeof node !== 'object' || node === null) { return undefined; }
+    if (typeof node !== 'object' || node === null || !Object.hasOwn(node, key)) { return undefined; }
 
     node = (node as ConfigDocument)[key]; // eslint-disable-line @typescript-eslint/no-unsafe-type-assertion
   }

@@ -10,22 +10,16 @@
 /** What a leaf holds: a scalar, or the array a `list` / `multiselect` entry is. */
 export type ConfigValue = boolean | number | string | readonly string[];
 
-/** The three config scopes. */
-export type ConfigScopeName = 'server' | 'dimension' | 'player';
+/** Settings shared by a world or owned by an individual player. */
+export const CONFIG_SCOPES = ['world', 'player'] as const;
+export type ConfigScopeName = typeof CONFIG_SCOPES[number];
 
 // ─── Entry definitions ─────────────────────────────────────────────────────────
 
-/** A boolean setting. */
-export type BooleanEntry = {
-  type: 'boolean';
-  default: boolean;
-  label: string;
-  description?: string;
-};
-
-/** A number setting, clamped to `min`..`max`. */
-export type NumberEntry = {
-  type: 'number';
+export type ToggleEntry = { type: 'toggle' | 'boolean'; default: boolean; label: string; description?: string };
+export type BooleanEntry = ToggleEntry;
+export type SliderEntry = {
+  type: 'slider';
   default: number;
   min: number;
   max: number;
@@ -33,69 +27,63 @@ export type NumberEntry = {
   label: string;
   description?: string;
 };
+export type NumberEntry = Omit<SliderEntry, 'type' | 'min' | 'max'> & { type: 'number'; min?: number; max?: number };
+export type TextEntry = { type: 'text' | 'string'; default: string; maxLength?: number; label: string; description?: string };
+export type StringEntry = TextEntry;
+export type LabelEntry = { type: 'label'; text: string; description?: string };
 
-/** A string setting, cut at `maxLength` when set. */
-export type StringEntry = {
-  type: 'string';
-  default: string;
-  maxLength?: number;
-  label: string;
-  description?: string;
-};
+export type NamedOption = { name: string; text: string };
+export type Choice = string | NamedOption;
+export type OptionSource = { source: string };
+export type EntryOptions = readonly Choice[] | Readonly<Record<string, string>> | OptionSource;
+type ChoiceName<C> = C extends NamedOption ? C['name'] : C;
+export type OptionValue<O extends EntryOptions> = O extends readonly Choice[] ? ChoiceName<O[number]>
+  : O extends OptionSource ? string : O[keyof O];
+type Choices<O extends EntryOptions> = { options: O; label: string; description?: string };
+export type SelectEntry<O extends EntryOptions = EntryOptions> = Choices<O> & { type: 'select'; default: OptionValue<O> };
+export type MultiselectEntry<O extends EntryOptions = EntryOptions> = Choices<O> & { type: 'multiselect'; default: readonly OptionValue<O>[] };
 
-/** The choices a `select` or a `multiselect` offers: strings, or a string `enum`. */
-export type EntryOptions = readonly string[] | Readonly<Record<string, string>>;
-
-/** One of the values `O` offers: an array's element, or an enum's member. */
-export type OptionValue<O extends EntryOptions> = O extends readonly string[] ? O[number] : O[keyof O];
-
-/** Exactly one of `options`. */
-export type SelectEntry<O extends EntryOptions = EntryOptions> = {
-  type: 'select';
-  default: OptionValue<O>;
-  options: O;
-  label: string;
-  description?: string;
-};
-
-/**
- * Any number of `options`.
- *
- * Distinct from {@link ListEntry}, the one free-form array: a multiselect's whole option set is
- * known at declaration, so every choice fits on screen and the modal draws a control per option.
- * A list's items cannot be enumerated, which is why it has no native control at all and gets a
- * screen of its own instead.
- */
-export type MultiselectEntry<O extends EntryOptions = EntryOptions> = {
-  type: 'multiselect';
-  default: readonly OptionValue<O>[];
-  options: O;
-  label: string;
-  description?: string;
-};
-
-/** An ordered list of free strings, capped at `maxItems` when set. */
-export type ListEntry = {
-  type: 'list';
+export interface ListLimits {
+  minItems?: number;
   maxItems?: number;
+  unique?: boolean;
+  minLength?: number;
+  maxLength?: number;
+}
+export type ListEntry = ListLimits & {
+  type: 'list';
   default: readonly string[];
   label: string;
   description?: string;
+  suggestions?: EntryOptions;
 };
 
-/** Any setting. */
-export type ConfigEntry = BooleanEntry | NumberEntry | StringEntry | SelectEntry | MultiselectEntry | ListEntry;
+export type FieldEntry = ToggleEntry | SliderEntry | NumberEntry | TextEntry | LabelEntry | SelectEntry | MultiselectEntry;
+export type CollectionRow = Exclude<FieldEntry, LabelEntry> | ListEntry | SchemaGroup;
+export type CollectionEntry = {
+  type: 'collection';
+  source: string;
+  row: CollectionRow;
+  label: string;
+  description?: string;
+};
+export type ConfigEntry = FieldEntry | ListEntry | CollectionEntry;
 
-/** The values `options` offers, in declaration order: the array itself, or the enum's string members. */
+export function isSource(options: EntryOptions): options is OptionSource {
+  return 'source' in options && typeof options.source === 'string' && Object.keys(options).length === 1;
+}
+
+export function namedOptions(options: EntryOptions): NamedOption[] {
+  if (isSource(options)) { return []; }
+
+  const choices: readonly Choice[] = Array.isArray(options) ? options : Object.values(options);
+
+  return choices.map(choice => typeof choice === 'string' ? { name: choice, text: choice } : choice);
+}
+
 export function optionValues(options: EntryOptions): readonly string[] {
-  return isStringArray(options) ? options : Object.values(options).filter((value): value is string => typeof value === 'string');
+  return namedOptions(options).map(option => option.name);
 }
-
-function isStringArray(options: EntryOptions): options is readonly string[] {
-  return Array.isArray(options);
-}
-
-// ─── Schema node types ─────────────────────────────────────────────────────────
 
 /** A setting or a group of them. */
 export type SchemaNode = ConfigEntry | SchemaGroup;
@@ -116,19 +104,15 @@ export type GroupMeta = {
 /** Settings and groups under one key, with optional `$label` / `$description` beside them. */
 export type SchemaGroup = GroupMeta & { [key: string]: SchemaNode | string | undefined };
 
-/** The `server` scope's settings. */
-export type ServerScopeSchema = { [key: string]: SchemaNode };
-
-/** The `dimension` scope's settings, one document per dimension. */
-export type DimensionScopeSchema = { [key: string]: SchemaNode };
+/** The `world` scope's settings. */
+export type WorldScopeSchema = SchemaGroup;
 
 /** The `player` scope's settings, one document per player. */
-export type PlayerScopeSchema = { [key: string]: SchemaNode };
+export type PlayerScopeSchema = SchemaGroup;
 
-/** What `config(definition)` takes: up to three scopes, a version and its steps. */
+/** What `config(definition)` takes: the world and player scopes, a version and its steps. */
 export interface ConfigDefinition {
-  server?: ServerScopeSchema;
-  dimension?: DimensionScopeSchema;
+  world?: WorldScopeSchema;
   player?: PlayerScopeSchema;
 
   /**
@@ -163,19 +147,24 @@ export interface ConfigDefinition {
  * is not a `SchemaNode`, and the stricter test collapsed the whole group — and everything under
  * it — to `never`. The leaf arms are tested first, so "object" is as precise as it needs to be.
  */
-export type ChildKeys<S> = Exclude<keyof S & string, `$${string}`>;
+export type ChildKeys<S> = {
+  [K in keyof S & string]: K extends `$${string}` ? never : S[K] extends LabelEntry ? never : K
+}[keyof S & string];
 
 /** Convert a schema tree into its runtime value shape (nested object). */
-export type SchemaToValue<S> = {
-  [K in ChildKeys<S>]: S[K] extends { type: 'boolean' } ? boolean
-    : S[K] extends { type: 'number' } ? number
-      : S[K] extends { type: 'string' } ? string
-        : S[K] extends { type: 'select'; options: infer O extends EntryOptions } ? OptionValue<O>
-          : S[K] extends { type: 'multiselect'; options: infer O extends EntryOptions } ? OptionValue<O>[]
-            : S[K] extends { type: 'list' } ? string[]
-              : S[K] extends Record<string, unknown> ? SchemaToValue<S[K]>
-                : never
-};
+export type ValueOfNode<N> = N extends { type: 'boolean' | 'toggle' } ? boolean
+  : N extends { type: 'number' | 'slider' } ? number
+    : N extends { type: 'string' | 'text' } ? string
+      : N extends { type: 'select'; options: infer O extends EntryOptions } ? OptionValue<O>
+        : N extends { type: 'multiselect'; options: infer O extends EntryOptions } ? OptionValue<O>[]
+          : N extends { type: 'list' } ? string[]
+            : N extends CollectionEntry ? Record<string, RowOverride<N['row']>>
+              : N extends Record<string, unknown> ? SchemaToValue<N>
+                : never;
+
+type RowOverride<R> = R extends ConfigEntry ? ValueOfNode<R> : import('@bedrock-core/db').DeepPartial<SchemaToValue<R>>;
+
+export type SchemaToValue<S> = { [K in ChildKeys<S>]: ValueOfNode<S[K]> };
 
 /** A patch for a scope value: db's deep partial, so a group patch names only what changes. */
 export type { DeepPartial } from '@bedrock-core/db';
@@ -185,13 +174,14 @@ export type { DeepPartial } from '@bedrock-core/db';
 /** One setting as it is flattened: the entry with its default resolved to a value. */
 export type SerializedEntry
   = | { type: 'boolean'; default: boolean; label: string; description?: string }
-    | { type: 'number'; default: number; min: number; max: number; step?: number; label: string; description?: string }
+    | NumberEntry
     | { type: 'string'; default: string; maxLength?: number; label: string; description?: string }
-    | { type: 'select'; default: string; options: readonly string[]; label: string; description?: string }
-    | { type: 'multiselect'; default: readonly string[]; options: readonly string[]; label: string; description?: string }
-    | { type: 'list'; maxItems?: number; default: readonly string[]; label: string; description?: string };
+    | { type: 'label'; label: string; description?: string; default?: never }
+    | { type: 'select'; default: string; label: string; description?: string; options: readonly string[]; optionLabels?: readonly string[]; source?: string }
+    | { type: 'multiselect'; default: readonly string[]; label: string; description?: string; options: readonly string[]; optionLabels?: readonly string[]; source?: string }
+    | ListEntry
+    | (CollectionEntry & { default: Record<string, unknown> });
 
-/** Every setting of a scope, keyed by dot-path. */
 export type FlatSchema = Record<string, SerializedEntry>;
 
 /** One group's display strings, keyed by the group's dot-path. */
@@ -203,7 +193,7 @@ export type FlatGroups = Record<string, SerializedGroup>;
 // ─── Reserved keys ─────────────────────────────────────────────────────────────
 
 /**
- * The verbs the accessor tree hangs on **every** node (`config.server.economy.currency.get()`),
+ * The verbs the accessor tree hangs on **every** node (`config.world.economy.currency.get()`),
  * plus `for`, which the entity scopes use to select an entity. A schema key with one of these
  * names would shadow the method on its own node, so none of them may be used at any depth.
  */
@@ -217,13 +207,10 @@ const RESERVED = new Set<string>(RESERVED_KEYS);
  * silently shadowing `get` or `subscribe` somewhere deep in a tree — a failure that would
  * otherwise surface as a `TypeError` at some unrelated call site much later.
  *
- * `scope` leads the reported path (`server.economy.set`) so the error points straight at the
+ * `scope` leads the reported path (`world.economy.set`) so the error points straight at the
  * declaration, matching how the schema is addressed everywhere else it is published.
  */
 export function validateConfigSchema(scope: string, schema: SchemaGroup, prefix = ''): void {
-  let hasFormField = false;
-  let hasDestination = false;
-
   for (const [key, node] of Object.entries(schema)) {
     const path = prefix ? `${prefix}.${key}` : key;
 
@@ -243,7 +230,7 @@ export function validateConfigSchema(scope: string, schema: SchemaGroup, prefix 
       continue;
     }
 
-    if (RESERVED.has(key)) {
+    if (!isSafeId(key) || key.includes('#') || key.includes('.') || RESERVED.has(key)) {
       throw new Error(
         `config schema: "${scope}.${path}" uses the reserved key "${key}"; reserved keys are ${RESERVED_KEYS.join(', ')}`,
       );
@@ -254,29 +241,106 @@ export function validateConfigSchema(scope: string, schema: SchemaGroup, prefix 
     }
 
     if (isEntry(node)) {
-      if (node.type === 'list') {
-        hasDestination = true;
-      } else {
-        hasFormField = true;
-      }
-
+      validateEntry(node, scope + '.' + path);
       continue;
     }
 
-    hasDestination = true;
     validateConfigSchema(scope, node, path);
-  }
-
-  if (hasFormField && hasDestination) {
-    const location = prefix === '' ? scope : `${scope}.${prefix}`;
-
-    throw new Error(
-      `config schema: "${location}" mixes form fields with child groups or list settings; move the form fields into their own child group`,
-    );
   }
 }
 
-/** The group display keys, and the sigil test that keeps them out of the child namespace. */
+export function validateDefinition(definition: ConfigDefinition): void {
+  for (const name of Object.keys(definition)) {
+    if (name === 'version' || name === 'migrate') { continue; }
+
+    if (name !== 'world' && name !== 'player') { throw new Error('Unknown config scope ' + name + '. Expected world or player.'); }
+
+    const tree = definition[name];
+
+    if (tree === undefined) { continue; }
+
+    if (!tree || typeof tree !== 'object' || Array.isArray(tree) || isEntry(tree)) {
+      throw new Error('Config scope ' + name + ' requires a group of settings');
+    }
+
+    validateConfigSchema(name, tree);
+  }
+}
+
+export function isSafeId(id: string): boolean {
+  return id.trim() !== '' && !['__proto__', 'prototype', 'constructor'].includes(id);
+}
+
+function validateEntry(node: ConfigEntry, path: string): void {
+  const fail = (why: string): never => { throw new Error('config schema: ' + path + ' ' + why); };
+
+  if (node.type === 'number' || node.type === 'slider') {
+    if (!Number.isFinite(node.default) || node.default < (node.min ?? -Infinity) || node.default > (node.max ?? Infinity)
+      || (node.step !== undefined && (!Number.isFinite(node.step) || node.step <= 0))
+      || (node.type === 'slider' && (!Number.isFinite(node.min) || !Number.isFinite(node.max) || node.max <= node.min))) {
+      fail('has an invalid numeric range, step or default');
+    }
+  }
+
+  if (node.type === 'list') {
+    for (const value of [node.minItems, node.maxItems, node.minLength, node.maxLength]) {
+      if (value !== undefined && (!Number.isSafeInteger(value) || value < 0)) { fail('has an invalid list limit'); }
+    }
+
+    if ((node.minItems ?? 0) > (node.maxItems ?? Infinity) || (node.minLength ?? 1) > (node.maxLength ?? Infinity)
+      || listIssue(node, node.default)) { fail('has invalid list limits or defaults'); }
+  }
+
+  if (node.type === 'collection') {
+    const { row } = node;
+
+    if (!node.source || !row || typeof row !== 'object' || Array.isArray(row)) { fail('requires a source and a row'); }
+
+    if (isEntry(row)) {
+      if (['label', 'collection'].includes(row.type)) { fail('requires an editable field or a group'); }
+
+      validateEntry(row, path + '.row');
+    } else {
+      validateConfigSchema(path + '.row', row);
+
+      if (!Object.values(flattenSchema(row)).some(entry => entry.type !== 'label')) { fail('requires editable row fields'); }
+    }
+  }
+
+  if (node.type === 'select' || node.type === 'multiselect') {
+    if (isSource(node.options)) {
+      if (!node.options.source) { fail('has an empty source'); }
+
+      return;
+    }
+
+    const ids = optionValues(node.options);
+    const labels = namedOptions(node.options).map(option => option.text);
+
+    if (node.type === 'select' && (labels.some(label => !label) || new Set(labels).size !== labels.length)) {
+      fail('requires distinct display names');
+    }
+
+    const defaults = node.type === 'select' ? [node.default] : node.default;
+
+    if (ids.some(id => !id) || new Set(ids).size !== ids.length || defaults.some(id => !ids.includes(id))) {
+      fail('requires unique options and valid defaults');
+    }
+  }
+}
+
+export function listIssue(limits: ListLimits, items: readonly string[]): 'minimum' | 'maximum' | 'duplicate' | 'invalid' | undefined {
+  if (items.length < (limits.minItems ?? 0)) { return 'minimum'; }
+
+  if (items.length > (limits.maxItems ?? Infinity)) { return 'maximum'; }
+
+  if (limits.unique !== false && new Set(items).size !== items.length) { return 'duplicate'; }
+
+  if (items.some(item => !item.trim() || item.length < (limits.minLength ?? 1) || item.length > (limits.maxLength ?? Infinity))) { return 'invalid'; }
+
+  return undefined;
+}
+
 const GROUP_META_KEYS = new Set<string>(['$label', '$description']);
 
 /** Whether a schema key is a group's display string rather than a child. */
@@ -371,58 +435,31 @@ export function isEntry(node: unknown): node is ConfigEntry {
 
   const t = (node as { type?: unknown }).type;
 
-  return t === 'boolean' || t === 'number' || t === 'string' || t === 'select' || t === 'multiselect' || t === 'list';
+  return t === 'toggle' || t === 'slider' || t === 'text' || t === 'collection' || t === 'label' || t === 'boolean' || t === 'number' || t === 'string' || t === 'select' || t === 'multiselect' || t === 'list';
 }
 
 function serializeEntry(entry: ConfigEntry): SerializedEntry {
-  const common = {
-    label: entry.label,
-    ...(entry.description ? { description: entry.description } : {}),
-  };
-
   switch (entry.type) {
-    case 'boolean':
-      return {
-        type: 'boolean',
-        default: entry.default,
-        ...common,
-      };
-    case 'number':
-      return {
-        type: 'number',
-        default: entry.default,
-        min: entry.min,
-        max: entry.max,
-        ...(entry.step !== undefined ? { step: entry.step } : {}),
-        ...common,
-      };
-    case 'string':
-      return {
-        type: 'string',
-        default: entry.default,
-        ...(entry.maxLength !== undefined ? { maxLength: entry.maxLength } : {}),
-        ...common,
-      };
-    case 'select':
-      return {
-        type: 'select',
-        default: entry.default,
-        options: optionValues(entry.options),
-        ...common,
-      };
-    case 'multiselect':
-      return {
-        type: 'multiselect',
-        default: entry.default,
-        options: optionValues(entry.options),
-        ...common,
-      };
-    case 'list':
-      return {
-        type: 'list',
-        default: entry.default,
-        ...(entry.maxItems !== undefined ? { maxItems: entry.maxItems } : {}),
-        ...common,
-      };
+    case 'label': return { type: 'label', label: entry.text, description: entry.description };
+    case 'toggle':
+    case 'boolean': return { ...entry, type: 'boolean' };
+    case 'slider':
+    case 'number': return { ...entry, type: 'number' };
+    case 'text':
+    case 'string': return { ...entry, type: 'string' };
+    case 'collection': return { ...entry, default: {} };
+    case 'list': return entry;
+    default: return serializeChoices(entry);
   }
+}
+
+function serializeChoices(entry: SelectEntry | MultiselectEntry): SerializedEntry {
+  const options = namedOptions(entry.options);
+
+  return {
+    ...entry,
+    options: options.map(option => option.name),
+    ...(options.some(o => o.name !== o.text) ? { optionLabels: options.map(option => option.text) } : {}),
+    ...(isSource(entry.options) ? { source: entry.options.source } : {}),
+  };
 }

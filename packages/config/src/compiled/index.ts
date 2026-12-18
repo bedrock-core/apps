@@ -1,24 +1,21 @@
-// The screens live in `.screen.tsx` files: that suffix is what the build's
-// conditional sugar rewrites, and their variants are shown by conditionals.
 import type { FunctionComponent } from '@bedrock-core/ui-runtime';
 import type { ConfigDefinition } from '../server';
 import { ConfirmReset } from './confirm.screen';
 import { ItemsList } from './items.screen';
-import { MenuList } from './menu.screen';
+import { ChoiceList, MenuList, PlayerRoot, SectionList } from './menu.screen';
 import { ScopePicker } from './picker.screen';
 import { configScreens, registerConfigScreens } from './shaped';
-import { configNavigationScreen, registerConfigNavigation } from './navigation.screen';
 
 /** The screens the ui-compiler filter bakes from this package into an addon's pack, by name. */
 const screens: Record<string, FunctionComponent> = {
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the model prop has a default, so the compile can build the screen with no props
-  scope_picker: ScopePicker as FunctionComponent,
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- as above
+  scope_picker: ScopePicker,
+  player_root: PlayerRoot,
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- model defaults allow compilation without props
   confirm_reset: ConfirmReset as FunctionComponent,
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- as above
-  menu_list: MenuList as FunctionComponent,
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- as above
-  list_items: ItemsList as FunctionComponent,
+  menu_list: MenuList,
+  section_list: SectionList,
+  choice_list: ChoiceList,
+  list_items: ItemsList,
 };
 
 export default screens;
@@ -31,11 +28,7 @@ export default screens;
  */
 export function shape({ definition }: { definition: ConfigDefinition }): Record<string, FunctionComponent> {
   const shaped = configScreens(definition);
-  const menus = configNavigationScreen(definition);
 
-  registerConfigNavigation(menus);
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- optional model props allow the compiler to render the default schema menus
-  shaped.config_navigation = menus as FunctionComponent;
   registerConfigScreens(shaped);
 
   return shaped;

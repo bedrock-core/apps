@@ -1,11 +1,12 @@
 /** @jsxImportSource @bedrock-core/ui-runtime */
 import type { DisplayText } from '@bedrock-core/i18n';
 import type { ConfigDefinition, ConfigScopeName } from '../server';
-import { flattenGroups, flattenSchema, validateConfigSchema } from '../server/schema';
-import { BODY, Card, Checkbox, Divider, Dropdown, fieldLabel, Form, FRAME, Header, HEADER_HEIGHT, Input, Slider, theme, Toggle, ToggleButtons } from '@bedrock-core/ore-styled';
+import { flattenGroups, flattenSchema, validateDefinition, CONFIG_SCOPES, type SchemaGroup } from '../server/schema';
+import { Checkbox, Divider, Dropdown, fieldLabel, Form, Input, Slider, theme, Toggle, ToggleButtons } from '@bedrock-core/ore-styled';
 import { Panel, Scroll, Text, useTranslationResolver, type FunctionComponent, type JSX, type SubmitEvent } from '@bedrock-core/ui-runtime';
+import { ConfigModal } from './layout';
 import { i18n } from '../i18n';
-import { buildSectionTree, formEntries, listEntries, type SectionNode } from '../config/schema';
+import { rowGroup, rowPath, buildSectionTree, formEntries, listEntries, type SectionNode } from '../config/schema';
 import { resolveInitialValue } from '../config/nested';
 import type { EntrySchema } from '../types';
 
@@ -39,7 +40,7 @@ export interface LeafModel {
   /** Messages displayed beside fields that rejected the submitted form. */
   errors?: Readonly<Record<string, DisplayText>>;
   /** Runs with the submitted values before the screen closes. */
-  onSubmit?: (values: SubmitEvent['values']) => void;
+  onSubmit?: (values: SubmitEvent['values']) => unknown;
   /**
    * Where the screen goes when it is left without saving.
    *
@@ -48,7 +49,7 @@ export interface LeafModel {
    * than the way out. Unset, leaving the screen closes the UI, which is what a
    * modal nothing opened should do.
    */
-  onCancel?: () => void;
+  onCancel?: () => unknown;
 }
 
 export interface LeafProps {
@@ -134,6 +135,8 @@ const rowFor = (key: string, entry: EntrySchema, model: LeafModel | undefined): 
   // than looked up whole, and falls back to what the schema declares.
   const current = resolveInitialValue(key, entry, model?.values ?? {});
 
+  if (entry.type === 'label') { return stacked([caption, ...note(entry.description)]); }
+
   if (entry.type === 'boolean') {
     return (
       <Panel flexDirection={'row'} alignItems={'center'} justifyContent={'space-between'} gap={spacing.sm} width={'100%'}>
@@ -145,7 +148,7 @@ const rowFor = (key: string, entry: EntrySchema, model: LeafModel | undefined): 
     );
   }
 
-  if (entry.type === 'number') {
+  if (entry.type === 'number' && entry.min !== undefined && entry.max !== undefined) {
     const min = entry.min ?? 0;
     const max = entry.max ?? 100;
     const value = typeof current === 'number' ? current : Number(current ?? entry.default ?? 0);
@@ -165,13 +168,13 @@ const rowFor = (key: string, entry: EntrySchema, model: LeafModel | undefined): 
       caption,
       options.length <= SEGMENTS_MAX
         // One field for the whole set, answering with the indices that are on.
-        ? <ToggleButtons multiple name={name} options={options.map(option => ({ value: option, label: option }))} defaultValue={chosen} width={'100%'} />
+        ? <ToggleButtons multiple name={name} options={options.map((option, i) => ({ value: option, label: entry.optionLabels?.[i] ?? option }))} defaultValue={chosen} width={'100%'} />
         : (
             // Every checkbox answers on its own, under the setting's key and its
             // place in the set, and the host folds them back into the array.
             <Panel flexDirection={'column'} gap={spacing.xs} width={'100%'}>
               {options.map((option, index) => (
-                <Checkbox name={`${key}${OPTION_OF}${String(index)}`} label={option} defaultValue={chosen.includes(option)} />
+                <Checkbox name={`${key}${OPTION_OF}${String(index)}`} label={entry.optionLabels?.[index] ?? option} defaultValue={chosen.includes(option)} />
               ))}
             </Panel>
           ),
@@ -181,6 +184,7 @@ const rowFor = (key: string, entry: EntrySchema, model: LeafModel | undefined): 
 
   if (entry.type === 'select' && entry.options !== undefined) {
     const options = [...entry.options];
+    const labels = entry.optionLabels ? [...entry.optionLabels] : options;
     const selected = typeof current === 'string' && options.includes(current) ? current : String(entry.default ?? options[0] ?? '');
 
     // A short list is a segmented control: every choice visible, one press to
@@ -189,8 +193,8 @@ const rowFor = (key: string, entry: EntrySchema, model: LeafModel | undefined): 
     return stacked([
       caption,
       options.length <= SEGMENTS_MAX
-        ? <ToggleButtons name={name} options={options.map(option => ({ value: option, label: option }))} defaultValue={selected} width={'100%'} />
-        : <Dropdown name={name} options={options} defaultValue={selected} width={'100%'} />,
+        ? <ToggleButtons name={name} options={options.map((option, i) => ({ value: option, label: entry.optionLabels?.[i] ?? option }))} defaultValue={selected} width={'100%'} />
+        : <Dropdown name={name} options={labels} defaultValue={labels[options.indexOf(selected)]} width={'100%'} />,
       ...note(entry.description),
     ]);
   }
@@ -201,9 +205,6 @@ const rowFor = (key: string, entry: EntrySchema, model: LeafModel | undefined): 
     ...note(entry.description),
   ]);
 };
-
-/** Space between the card's border and the regions inside it. */
-const BODY_PADDING = spacing.sm;
 
 /** A row's inset on both sides, inside the dividers, which span the card's width. */
 const ROW_PADDING_X = spacing.md;
@@ -217,50 +218,37 @@ const ACTION_HEIGHT = 20;
 /** The primary button's word, white: a key takes no colour code, so the colour is the label's. */
 const SAVE_COLOR: readonly [number, number, number] = [1, 1, 1];
 
-/**
- * The frame every shaped screen wears, so a leaf sits in the same card the
- * screens before it do: the header and its trail, the settings in a scroll,
- * and the save below it where it stays in reach however long the section is.
- *
- * The header's back control is the form's own dismiss, labelled — a modal has
- * exactly two controls, so the way out and the way back are the same one, and
- * there is none left over for a close.
- */
-export const sheet = (model: LeafModel | undefined, rows: readonly [string, EntrySchema][]): JSX.Element => {
-  // The scroll spans the body, border to border, so the dividers do; the
-  // rows inset themselves. The save button keeps the body's inset.
-  const contentWidth = BODY.width - 2 * BODY_PADDING;
-  const scrollHeight = BODY.height - BODY_PADDING - ACTION_HEIGHT - spacing.xs;
-
-  return (
-    <Form
-      onSubmit={({ values: submitted }: SubmitEvent): void => { model?.onSubmit?.(submitted); }}
-      onCancel={(): void => { model?.onCancel?.(); }}
-    >
-      <Card variant={'raised'} width={FRAME.width} height={FRAME.height} flexDirection={'column'} padding={0} gap={0}>
-        <Header trail={model?.trail ?? ''} cancel={i18n.key($ => $.action.cancel)} height={HEADER_HEIGHT} />
-        <Panel flexDirection={'column'} gap={spacing.xs} paddingBottom={BODY_PADDING} marginLeft={BODY.x} width={BODY.width} height={BODY.height}>
-          <Scroll width={BODY.width} height={scrollHeight}>
-            <Panel flexDirection={'column'} width={'100%'} stack={true}>
-              {rows.flatMap(([key, entry]): JSX.Element[] => [
-                <Panel width={'100%'} paddingLeft={ROW_PADDING_X} paddingRight={ROW_PADDING_X} paddingTop={ROW_PADDING_Y} paddingBottom={ROW_PADDING_Y}>
-                  {rowFor(key, entry, model)}
-                </Panel>,
-                <Text testId={`error:${key}`} visible={model?.errors?.[key] !== undefined} liveVisible={true} width={'100%'} height={18} paddingLeft={ROW_PADDING_X} paddingRight={ROW_PADDING_X} color={[1, 0.35, 0.35]} wordBreak={'break-word'} maxLength={128}>{model?.errors?.[key] ?? ''}</Text>,
-                <Divider />,
-              ])}
-            </Panel>
-          </Scroll>
-          <Form.Button type={'submit'} width={contentWidth} height={ACTION_HEIGHT} marginLeft={BODY_PADDING} justifyContent={'center'} alignItems={'center'}>
-            <Text color={SAVE_COLOR}>{i18n.key($ => $.action.save)}</Text>
-          </Form.Button>
+export const sheet = (model: LeafModel | undefined, rows: readonly [string, EntrySchema][]): JSX.Element => (
+  <ConfigModal
+    trail={model?.trail ?? ''}
+    onSubmit={({ values: submitted }: SubmitEvent): unknown => model?.onSubmit?.(submitted)}
+    onCancel={(): unknown => model?.onCancel?.()}
+  >
+    <Panel flexGrow={1} flexBasis={0} width={'100%'}>
+      <Scroll width={'100%'} height={'100%'}>
+        <Panel flexDirection={'column'} width={'100%'} stack={true}>
+          {rows.flatMap(([key, entry]): JSX.Element[] => [
+            <Panel width={'100%'} paddingLeft={ROW_PADDING_X} paddingRight={ROW_PADDING_X} paddingTop={ROW_PADDING_Y} paddingBottom={ROW_PADDING_Y}>
+              {rowFor(key, entry, model)}
+            </Panel>,
+            <Text live={true} testId={`error:${key}`} visible={model?.errors?.[key] !== undefined} liveVisible={true} width={'100%'} height={18} paddingLeft={ROW_PADDING_X} paddingRight={ROW_PADDING_X} color={[1, 0.35, 0.35]} wordBreak={'break-word'} maxLength={128}>{model?.errors?.[key] ?? ''}</Text>,
+            <Divider />,
+          ])}
         </Panel>
-      </Card>
-    </Form>
-  );
-};
+      </Scroll>
+    </Panel>
+    <Form.Button type={'submit'} transition={'back'} width={'100%'} height={ACTION_HEIGHT} justifyContent={'center'} alignItems={'center'}>
+      <Text color={SAVE_COLOR}>{i18n.key($ => $.action.save)}</Text>
+    </Form.Button>
+  </ConfigModal>
+);
 
 /** One section's settings, in the order the schema declares them. */
+function registerLeaf(screen: FunctionComponent<LeafProps>): FunctionComponent {
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- empty props bake the template, presentations provide the typed model
+  return screen as FunctionComponent;
+}
+
 const leafScreen = (entries: readonly [string, EntrySchema][]): FunctionComponent<LeafProps> =>
   ({ model }: LeafProps): JSX.Element => sheet(model, entries);
 
@@ -324,25 +312,29 @@ export const itemName = (scope: ConfigScopeName, key: string): string => `${leaf
 export function configScreens(definition: ConfigDefinition): Record<string, FunctionComponent> {
   const screens: Record<string, FunctionComponent> = {};
 
-  for (const scope of ['server', 'dimension', 'player'] as const) {
-    const declared = definition[scope];
+  validateDefinition(definition);
 
-    if (declared === undefined) {
-      continue;
-    }
-
-    validateConfigSchema(scope, declared);
+  function compile(scope: ConfigScopeName, declared: SchemaGroup, prefix = ''): void {
     const tree = buildSectionTree(flattenSchema(declared), flattenGroups(declared));
+    const pathOf = (path: string): string => prefix && path ? prefix + '.' + path : prefix || path;
 
     for (const [path, entries] of sectionsOf(tree, new Map())) {
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the registry keys screens by the component; its props are the present's, never the registry's
-      screens[leafName(scope, path)] = leafScreen(entries) as FunctionComponent;
+      screens[leafName(scope, pathOf(path))] = registerLeaf(leafScreen(entries));
     }
 
     for (const [key, entry] of listsOf(tree, new Map())) {
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- as above
-      screens[itemName(scope, key)] = itemScreen(entry) as FunctionComponent;
+      if (entry.row) {
+        compile(scope, rowGroup(entry.row), rowPath(pathOf(key)));
+      } else if (entry.type === 'list') {
+        screens[itemName(scope, pathOf(key))] = registerLeaf(itemScreen(entry));
+      }
     }
+  }
+
+  for (const scope of CONFIG_SCOPES) {
+    const declared = definition[scope];
+
+    if (declared !== undefined) { compile(scope, declared); }
   }
 
   return screens;

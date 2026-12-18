@@ -11,6 +11,7 @@ export interface GuideLocation {
 
 export interface GuideAddon {
   id: string;
+  selected: boolean;
   name: DisplayText;
   icon: string;
   slide?: GuideSlide;

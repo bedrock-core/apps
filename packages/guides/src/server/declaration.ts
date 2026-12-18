@@ -87,7 +87,7 @@ export function registerGuides(options: GuidesOptions = {}): GuidesDeclaration {
               const translate = manifest.header.name === 'pack.name' ? `${manifest.namespace}.pack.name` : manifest.header.name ?? id;
 
               return {
-                id, slide, icon: `textures/${manifest.namespace}/pack_icon`,
+                id, selected: id === core.id, slide, icon: `textures/${manifest.namespace}/pack_icon`,
                 transition: transition(id, slide) ?? 'switch', name: { translate },
               };
             });

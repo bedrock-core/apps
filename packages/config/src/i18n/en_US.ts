@@ -17,16 +17,16 @@ export default {
   config: {
     breadcrumb: 'Config',
     empty: 'Nothing here you can configure.',
+    general: 'General',
+    mySettings: 'My settings',
+    unavailable: 'This entry is no longer available.',
+    changed: 'Settings have changed. Check the latest values and try again.',
   },
 
   scope: {
-    server: {
-      label: 'Server',
-      hint: 'Applies everywhere in the world.',
-    },
-    dimension: {
-      label: 'Dimension',
-      hint: 'Applies only inside one dimension.',
+    world: {
+      label: 'World',
+      hint: 'Applies to the whole world.',
     },
     player: {
       label: 'Player',
@@ -36,7 +36,6 @@ export default {
 
   roster: {
     noPlayers: 'No players online.',
-    noDimensions: 'No dimensions found.',
   },
 
   paging: {
@@ -74,6 +73,13 @@ export default {
 
   list: {
     add: 'Add item',
+    custom: 'Enter your own value',
+    errors: {
+      minimum: 'This list needs more entries.',
+      maximum: 'This list is full.',
+      duplicate: 'That entry is already in the list.',
+      invalid: 'Check the entry length and enter a non-empty value.',
+    },
     edit: 'Edit',
     addTitle: 'Add to {{label}}',
     editTitle: 'Edit item',

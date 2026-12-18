@@ -243,7 +243,7 @@ describe('guide runtime entry', () => {
     expect(entries.slice(-2).map(entry => entry.texture)).toEqual(['textures/peer/pack_icon', 'textures/content_ns/pack_icon']);
     expect(values.slice(-2)).toEqual([
       { rawtext: [{ text: list.tag + '§3§r' }, { translate: 'peer.pack.name' }] },
-      { rawtext: [{ text: list.tag + '§4§r' }, { translate: 'Showcase' }] },
+      { rawtext: [{ text: '§r' + list.tag + '§4§r' }, { translate: 'Showcase' }] },
     ]);
     expect(list.rows[0].label?.props.fontScaleFactor).toBe(1.5);
     const button = list.rows[0].press;
@@ -272,7 +272,7 @@ describe('guide runtime entry', () => {
     const { values } = compiledValuesOf(tree);
 
     expect(values.slice(-3)).toEqual(['§2§r', '§4§r', '§1§r'].map((text, index) => ({
-      rawtext: [{ text: list.tag + text }, { translate: ['alpha', 'middle', 'zulu'][index] }],
+      rawtext: [{ text: (index === 1 ? '§r' : '') + list.tag + text }, { translate: ['alpha', 'middle', 'zulu'][index] }],
     })));
     for (const [index, guideSlide, id] of [[0, 'down', 'alpha'], [1, 'fade', owner], [2, 'up', 'zulu']] as const) {
       const callback = list.rows[index].press?.props.onPress;

@@ -1,0 +1,9 @@
+{
+  "name": "config-test",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@bedrock-core/config": "^0.6.0",
+    "@bedrock-core/ore-styled": "^0.13.0"
+  }
+}

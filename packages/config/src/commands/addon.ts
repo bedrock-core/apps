@@ -14,7 +14,7 @@
  * :configat add|remove <scope.setting> <item> [target]
  * ```
  *
- * The scope rides in the KEY (`server.pricing.tax_rate`) rather than as its own argument, and
+ * The scope rides in the KEY (`world.pricing.tax_rate`) rather than as its own argument, and
  * that is what makes the whole thing work. A separate scope token would push the setting to
  * position 3 or 4 depending on whether the scope takes a target — and a parameter list is flat
  * and positional, with no branching, so a setting that moves cannot be an `Enum`. Prefixing
@@ -74,6 +74,7 @@ import { buildNestedPatch } from '../config/nested';
 import { translationsFor, type CoreT } from '../i18n';
 import { addToList, describeList, readList, removeFromList, setList } from './lists';
 import { failure, success, withOperator, withPlayer } from './origin';
+import { resolveOptions } from '../config/sources';
 import { editableKeys, parseValue, splitScopedKey, type ScopedSchemas } from './parse';
 import { describe, read, resolveTarget, write } from './targets';
 
@@ -112,8 +113,7 @@ function registerAll(reg: CustomCommandRegistry, core: Runtime, ns: string, onOp
     : name;
   const local = configOf(core).local;
   const scoped: ScopedSchemas | undefined = local && {
-    server: local.server.schema,
-    dimension: local.dimension.schema,
+    world: local.world.schema,
     player: local.player.schema,
   };
 
@@ -153,7 +153,7 @@ function registerConfig(
   const editable = verbEnum !== undefined
     && ownKeys.length > 0
     && schema !== undefined
-    // Player-scope settings only, so a normal player cannot even autocomplete a server one.
+    // Player-scope settings only, so a normal player cannot even autocomplete a world setting.
     && attempt(ns, keyEnum, () => { reg.registerEnum(keyEnum, ownKeys); });
 
   attempt(ns, `${ns}:config`, () => {
@@ -182,6 +182,14 @@ function registerConfig(
 }
 
 /** Read or write one of the runner's own settings. */
+function currentEntry(core: Runtime, entry: EntrySchema | undefined): EntrySchema | undefined {
+  if (!entry?.source || entry.type === 'collection') { return entry; }
+
+  const options = resolveOptions({ source: entry.source }, configOf(core).local?.sources);
+
+  return { ...entry, options: options.map(option => option.name) };
+}
+
 function runOwn(
   core: Runtime,
   ns: string,
@@ -200,7 +208,7 @@ function runOwn(
   }
 
   const target = { ok: true, scope: 'player', player } as const;
-  const entry = schema[key];
+  const entry = currentEntry(core, schema[key]);
 
   if (verb === 'get') { return success(`${key} = ${show(read(core, target), key, entry, t)}`); }
 
@@ -236,7 +244,7 @@ function registerConfigAt(
 ): void {
   const keyEnum = `${ns}:scopedsetting`;
 
-  // Scope-prefixed (`server.pricing.tax_rate`), which disambiguates a name two scopes share and
+  // Scope-prefixed (`world.pricing.tax_rate`), which disambiguates a name two scopes share and
   // removes the need for a scope argument that would push the setting off a fixed position.
   reg.registerEnum(keyEnum, allKeys);
 
@@ -263,7 +271,7 @@ function registerConfigAt(
       // default locale stands in.
       const { t } = translationsFor(runner && currentI18n()?.forPlayer(runner).resolve);
       const [scope, path] = splitScopedKey(key);
-      const entry = scoped[scope][path];
+      const entry = currentEntry(core, scoped[scope][path]);
 
       if (verb === 'get') {
         const target = resolveTarget(scope, a, runner);
@@ -366,7 +374,7 @@ function applyWrite(
   const result = verb === 'add'
     ? addToList(entry, readList(current(), path), raw, t)
     : verb === 'remove'
-      ? removeFromList(readList(current(), path), raw, t)
+      ? removeFromList(readList(current(), path), raw, t, entry)
       : setList(entry, raw, t);
 
   if (!result.ok) { return result; }

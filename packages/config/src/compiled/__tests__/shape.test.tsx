@@ -39,7 +39,7 @@ const elementsOf = (element: JSX.Element): JSX.Element[] => [element, ...childEl
 
 describe('a compiled config screen keeps its shape when shown', () => {
   it('scope picker', () => {
-    const model: PickerModel = { trail: trail(['drav0011_economy.meta.name', 'core.config.breadcrumb']), scopes: ['server', 'dimension', 'player'], canReset: true, onScope: press, onReset: press, onBack: press };
+    const model: PickerModel = { trail: trail(['drav0011_economy.meta.name', 'core.config.breadcrumb']), scopes: ['world', 'player'], canReset: true, onScope: press, onReset: press, onBack: press };
     const { baked, shown } = shapeAgainstBake(ScopePicker, <ScopePicker model={model} />);
 
     expect(shown).toBe(baked);
@@ -63,7 +63,7 @@ describe('a compiled config screen keeps its shape when shown', () => {
   });
 
   it('reset confirmation', () => {
-    const model: ConfirmModel = { trail: trail(['drav0011_economy.meta.name', 'core.scope.server.label']), question: 'Reset?', onConfirm: press, onCancel: press };
+    const model: ConfirmModel = { trail: trail(['drav0011_economy.meta.name', 'core.scope.world.label']), question: 'Reset?', onConfirm: press, onCancel: press };
     const { baked, shown } = shapeAgainstBake(ConfirmReset, <ConfirmReset model={model} />);
 
     expect(shown).toBe(baked);
@@ -71,7 +71,7 @@ describe('a compiled config screen keeps its shape when shown', () => {
 
   it('a shaped section, with every field kind', () => {
     const screens = configScreens({
-      server: {
+      world: {
         pricing: {
           enabled: { type: 'boolean', default: true, label: 'Enabled' },
           rate: { type: 'number', default: 3, min: 0, max: 10, label: 'Rate' },
@@ -81,14 +81,14 @@ describe('a compiled config screen keeps its shape when shown', () => {
       },
     } as ConfigDefinition);
 
-    const Screen = screens['config_server_pricing'] as FunctionComponent<LeafProps> | undefined;
+    const Screen = screens['config_world_pricing'] as FunctionComponent<LeafProps> | undefined;
 
     expect(Screen).toBeDefined();
 
     if (Screen === undefined) { return; }
 
     const model: LeafModel = {
-      trail: trail(['drav0011_economy.meta.name', 'core.scope.server.label', 'drav0011_economy.config.pricing'], 'cancel'),
+      trail: trail(['drav0011_economy.meta.name', 'core.scope.world.label', 'drav0011_economy.config.pricing'], 'cancel'),
       values: { 'pricing.enabled': false, 'pricing.rate': 7, 'pricing.mode': 'x', 'pricing.note': 'hello' },
       errors: { 'pricing.note': 'Use at most 3 characters.' },
       onSubmit: press,
@@ -99,11 +99,11 @@ describe('a compiled config screen keeps its shape when shown', () => {
   });
 
   it('keeps a number slider below its wrapped description', () => {
-    const screens = configScreens({ server: { pricing: {
+    const screens = configScreens({ world: { pricing: {
       rate: { type: 'number', default: 3, min: 0, max: 10, label: 'Rate',
         description: 'Tax applied to purchases with additional fees listed in this description. '.repeat(5) },
     } } } as ConfigDefinition);
-    const Screen = screens['config_server_pricing'] as FunctionComponent<LeafProps> | undefined;
+    const Screen = screens['config_world_pricing'] as FunctionComponent<LeafProps> | undefined;
 
     expect(Screen).toBeDefined();
     if (Screen === undefined) { throw new Error('Pricing screen missing'); }

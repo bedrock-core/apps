@@ -8,10 +8,10 @@
  *
  * const { config } = core.register({ manifest, config: registerConfig(definition) });
  *
- * config.server.taxRate.get();
+ * config.world.taxRate.get();
  * ```
  *
- * The addon declares; the build does the rest. The ui-compiler filter reads that register call and
+ * The addon declares; the build does the rest. The Config plugin reads the register call and UI
  * compiles one config screen per section of the schema, shaped for the settings that section has.
  * Nothing above is repeated anywhere else.
  *
@@ -32,3 +32,5 @@
  */
 export { registerConfig } from './declaration';
 export type { ConfigApp, ConfigAppDeclaration, ConfigOptions } from './declaration';
+export type { ConfigDefinition, ConfigEntry, CollectionEntry, CollectionRow, NamedOption } from './server/schema';
+export type { ConfigSources } from './config/sources';

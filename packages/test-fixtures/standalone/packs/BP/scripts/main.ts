@@ -1,6 +1,6 @@
 import { core, Runtime } from '@bedrock-core/server-runtime';
 import { registerConfig } from '@bedrock-core/config';
-import registration from '../../RP/ui/registration.ui';
+import manifest from '../manifest.json';
 import { registerGuides } from '@bedrock-core/guides';
 import { navigation } from '@bedrock-core/navigation/core';
 import { screenMetadata } from '@bedrock-core/ui-runtime';
@@ -8,11 +8,9 @@ import { engineLifecycle } from '@bedrock-core/db/minecraft';
 import { Entity, GameMode } from '@minecraft/server';
 import { register, type Test } from '@minecraft/server-gametest';
 
-const { manifest } = registration;
-
 const { config, guides } = core.register({
   manifest,
-  config: registerConfig(registration.config.definition, { commands: false }),
+  config: registerConfig({ world: { enabled: { type: 'boolean', default: true, label: 'Enabled' } } }, { commands: false }),
   guides: registerGuides({ commands: false }),
 });
 
@@ -28,7 +26,7 @@ gametest('standalone_registration', (test) => {
     test.assert(core.service('core:config') !== undefined && core.service('core:guide') === guides, 'Config and Guides are installed');
     test.assert(typeof config.open === 'function' && typeof guides.open === 'function', 'application accessors are available');
     test.assert(realm.screens.find(core.id, 'config') !== undefined && realm.screens.find(core.id, 'guide') !== undefined, 'applications publish navigation entries');
-    test.assert(names.includes('guide_home') && names.includes('config_navigation'), 'compiled guide and config screens exist');
+    test.assert(['guide_home', 'scope_picker', 'section_list', 'menu_list', 'config_world'].every(name => names.includes(name)), 'compiled guide and config screens exist');
   }).thenSucceed();
 });
 

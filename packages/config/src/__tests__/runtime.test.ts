@@ -3,8 +3,10 @@ import { registerGuides } from '@bedrock-core/guides/server';
 import { navigation, registerNavigation } from '@bedrock-core/navigation/core';
 import { Runtime, type AddonManifest, type Declaration } from '@bedrock-core/server-runtime';
 import { world } from '@minecraft/server';
+import type * as MinecraftServer from '@minecraft/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { registerConfig } from '../declaration';
+import { schemaDefaultsPatch } from '../config/schema';
 import { configOf, registerConfig as registerServerConfig } from '../server';
 
 const engine = vi.hoisted(() => ({
@@ -25,7 +27,7 @@ function schedule(run: () => void, delay = 1, repeat = 0): number {
 }
 
 vi.mock('@minecraft/server', async importOriginal => {
-  const original = await importOriginal<typeof import('@minecraft/server')>();
+  const original = await importOriginal<typeof MinecraftServer>();
 
   Object.assign(original.world, {
     getDynamicProperty: (key: string) => engine.properties.get(key),
@@ -111,14 +113,14 @@ describe('Apps with the Runtime installation contract', () => {
     const core = runtime('config_prewarmed');
     const service = configOf(core);
     const stopService = vi.spyOn(service, 'stop');
-    const declaration = registerConfig({ server: { enabled: { type: 'boolean', default: true, label: 'Enabled' } } }, { commands: false });
+    const declaration = registerConfig({ world: { enabled: { type: 'boolean', default: true, label: 'Enabled' } } }, { commands: false });
     const first = core.install(declaration);
     const firstStop = engine.storage.get(core.id);
     const heard = vi.fn();
 
     await ticks();
-    first.server.enabled.subscribe(heard);
-    first.server.enabled.set(false);
+    first.world.enabled.subscribe(heard);
+    first.world.enabled.set(false);
     expect(heard).toHaveBeenCalledTimes(1);
     core.uninstall(declaration);
     const second = core.install(declaration);
@@ -129,11 +131,11 @@ describe('Apps with the Runtime installation contract', () => {
     expect(stopService).not.toHaveBeenCalled();
     expect(firstStop).toHaveBeenCalledTimes(1);
     expect(secondStop).not.toBe(firstStop);
-    expect(second.server.enabled.get()).toBe(false);
-    second.server.enabled.set(true);
+    expect(second.world.enabled.get()).toBe(false);
+    second.world.enabled.set(true);
     expect(heard).toHaveBeenCalledTimes(1);
-    expect(() => first.server.enabled.get()).toThrow('stopped');
-    expect(() => first.server.enabled.set(false)).toThrow('stopped');
+    expect(() => first.world.enabled.get()).toThrow('stopped');
+    expect(() => first.world.enabled.set(false)).toThrow('stopped');
     core.uninstall(declaration);
     expect(service.local).toBeUndefined();
     expect(secondStop).toHaveBeenCalledTimes(1);
@@ -174,22 +176,22 @@ describe('Apps with the Runtime installation contract', () => {
   it('keeps an active definition intact when another declaration is rejected', async () => {
     const core = runtime('config_prewarmed_duplicate');
     const service = configOf(core);
-    const first = registerServerConfig({ server: { enabled: { type: 'boolean', default: true, label: 'Enabled' } } });
-    const second = registerServerConfig({ server: { count: { type: 'number', default: 7, min: 0, max: 10, label: 'Count' } } });
+    const first = registerServerConfig({ world: { enabled: { type: 'boolean', default: true, label: 'Enabled' } } });
+    const second = registerServerConfig({ world: { count: { type: 'number', default: 7, min: 0, max: 10, label: 'Count' } } });
     const active = core.install(first);
     const firstStop = engine.storage.get(core.id);
 
     expect(() => core.install(second)).toThrow('more than once');
     expect(configOf(core)).toBe(service);
     expect(firstStop).not.toHaveBeenCalled();
-    expect(active.server.enabled.get()).toBe(true);
-    expect(service.local?.server.get()).toEqual({ enabled: true });
+    expect(active.world.enabled.get()).toBe(true);
+    expect(service.local?.world.get()).toEqual({ enabled: true });
     core.uninstall(first);
     const replacement = core.install(second);
 
     await ticks();
-    expect(replacement.server.count.get()).toBe(7);
-    expect(service.local?.server.get()).toEqual({ count: 7 });
+    expect(replacement.world.count.get()).toBe(7);
+    expect(service.local?.world.get()).toEqual({ count: 7 });
   });
 
   it('closes owned definition storage and permits retry when listener cleanup throws', () => {
@@ -210,16 +212,16 @@ describe('Apps with the Runtime installation contract', () => {
   });
 
   it('owns one reusable Config declaration independently in each Runtime', async () => {
-    const declaration = registerConfig({ server: { enabled: { type: 'boolean', default: true, label: 'Enabled' } } }, { commands: false });
+    const declaration = registerConfig({ world: { enabled: { type: 'boolean', default: true, label: 'Enabled' } } }, { commands: false });
     const left = runtime('config_left');
     const right = runtime('config_right');
     const first = left.install(declaration);
     const second = right.install(declaration);
 
     await ticks();
-    first.server.enabled.set(false);
-    expect(first.server.enabled.get()).toBe(false);
-    expect(second.server.enabled.get()).toBe(true);
+    first.world.enabled.set(false);
+    expect(first.world.enabled.get()).toBe(false);
+    expect(second.world.enabled.get()).toBe(true);
     expect(navigation(left).screens.find(left.id, 'config')).toBeDefined();
     expect(left.uninstall(declaration)).toBe(true);
     expect(left.uninstall(declaration)).toBe(false);
@@ -227,7 +229,7 @@ describe('Apps with the Runtime installation contract', () => {
     expect(left.service('core:navigation')).toBeUndefined();
     expect(engine.storage.get(left.id)).toHaveBeenCalledTimes(1);
     expect(engine.storage.get(right.id)).not.toHaveBeenCalled();
-    expect(configOf(right).local?.server.get()).toEqual({ enabled: true });
+    expect(configOf(right).local?.world.get()).toEqual({ enabled: true });
     expect(navigation(right).screens.find(right.id, 'config')).toBeDefined();
     right.uninstall(declaration);
     expect(engine.storage.get(right.id)).toHaveBeenCalledTimes(1);
@@ -280,4 +282,131 @@ describe('Apps with the Runtime installation contract', () => {
     expect(core.registry.self?.registries).toEqual([]);
     expect(() => core.install(guides)).not.toThrow();
   });
+});
+
+it('keeps named choices typed by ID in a section with a list', async () => {
+  const core = runtime('settings_choices');
+  const settings = core.install(registerConfig({
+    world: {
+      pricing: {
+        currency: { type: 'select', label: 'Currency', default: 'gold', options: [{ name: 'gold', text: 'Gold ingot' }, 'iron'] },
+        exclusions: { type: 'list', label: 'Exclusions', default: [] },
+      },
+    },
+  }, { commands: false }));
+
+  await ticks();
+  const currency: 'gold' | 'iron' = settings.world.pricing.currency.get();
+
+  expect(currency).toBe('gold');
+  settings.world.pricing.currency.set('iron');
+  expect(settings.world.pricing.get()).toEqual({ currency: 'iron', exclusions: [] });
+});
+
+it('persists sparse collection overrides by ID and restores row defaults on reset', async () => {
+  const core = runtime('row_settings');
+  const definition = registerConfig({
+    world: {
+      intro: { type: 'label', text: 'About the world' },
+      enabled: { type: 'toggle', default: true, label: 'Enabled' },
+      modes: {
+        type: 'collection', label: 'Modes', source: 'modes',
+        row: {
+          active: { type: 'toggle', label: 'Active', default: false },
+          amount: { type: 'slider', label: 'Amount', min: 1, max: 10, default: 3 },
+          title: { type: 'text', label: 'Title', default: 'abc' },
+        },
+      },
+    },
+  }, { commands: false, sources: { modes: () => ['addon:a.b', 'addon:b'] } });
+  const first = core.install(definition);
+  const a = first.world.modes.for('addon:a.b');
+  const changes = vi.fn();
+
+  await ticks();
+  expect(first.world).not.toHaveProperty('intro');
+  expect(first.world.get()).not.toHaveProperty('intro');
+  expect(a.get()).toEqual({ active: false, amount: 3, title: 'abc' });
+  a.active.subscribe(changes);
+  a.active.set(true);
+  a.amount.set(44);
+  expect(a.amount.get()).toBe(10);
+  expect(changes).toHaveBeenCalledTimes(1);
+  first.world.modes.for('addon:b').title.set('B');
+  expect(a.title.get()).toBe('abc');
+  expect(first.world.get().modes).toEqual({ 'addon:a.b': { active: true, amount: 10 }, 'addon:b': { title: 'B' } });
+  core.uninstall(definition);
+
+  const second = core.install(definition);
+
+  await ticks();
+  expect(second.world.modes.for('addon:a.b').active.get()).toBe(true);
+  expect(second.world.modes.for('addon:b').title.get()).toBe('B');
+  const local = configOf(core).local!;
+
+  local.world.patch(schemaDefaultsPatch(local.world.schema));
+  expect(second.world.get()).toEqual({ enabled: true, modes: {} });
+  expect(second.world.modes.for('addon:a.b').active.get()).toBe(false);
+  expect(() => second.world.modes.for('__proto__')).toThrow('Invalid collection ID');
+});
+
+it('stores one scalar per source ID and restores typed defaults independently', async () => {
+  const core = runtime('scalar_rows');
+  const definition = registerServerConfig({
+    world: {
+      rates: {
+        type: 'collection', label: 'Tax rates', source: 'dimensions',
+        row: { type: 'slider', label: 'Rate', min: 0, max: 10, default: 3 },
+      },
+    },
+  });
+  const settings = core.install(definition);
+  const a = settings.world.rates.for('addon:a.b');
+  const changed = vi.fn();
+
+  await ticks();
+  expect(a.get()).toBe(3);
+  a.subscribe(changed);
+  settings.world.rates.for('other').set(2);
+  a.set(400);
+  expect(changed).toHaveBeenCalledExactlyOnceWith(10, 3);
+  a.set(0);
+  expect(settings.world.get()).toEqual({ rates: { 'addon:a.b': 0, other: 2 } });
+  core.uninstall(definition);
+
+  const reopened = core.install(definition);
+
+  await ticks();
+  expect(reopened.world.rates.for('addon:a.b').get()).toBe(0);
+  reopened.world.rates.for('addon:a.b').set(3);
+  expect(reopened.world.get()).toEqual({ rates: { other: 2 } });
+});
+
+it('merges nested group defaults and keeps list overrides local to the row', async () => {
+  const core = runtime('nested_rows');
+  const { world } = core.install(registerServerConfig({
+    world: {
+      trading: {
+        type: 'collection', label: 'Trading', source: 'dimensions',
+        row: {
+          general: {
+            currency: { type: 'select', label: 'Currency', options: ['iron', 'gold'], default: 'gold' },
+            enabled: { type: 'toggle', label: 'Enabled', default: true },
+          },
+          blocked: { type: 'list', label: 'Blocked', default: [] },
+        },
+      },
+    },
+  }));
+
+  await ticks();
+  const row = world.trading.for('minecraft:nether');
+
+  row.general.currency.set('iron');
+  row.blocked.set(['stone', 'stone']);
+  expect(row.get()).toEqual({ general: { currency: 'iron', enabled: true }, blocked: ['stone'] });
+  expect(world.get().trading).toEqual({ 'minecraft:nether': { general: { currency: 'iron' }, blocked: ['stone'] } });
+  expect(world.trading.for('minecraft:overworld').general.currency.get()).toBe('gold');
+  row.patch({ general: { currency: 'gold' }, blocked: [] });
+  expect(world.get().trading).toEqual({});
 });

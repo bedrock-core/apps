@@ -4,7 +4,9 @@
  */
 import type { DisplayText } from '@bedrock-core/i18n';
 import type { ScreenParameters } from '@bedrock-core/ui-runtime';
-import type { ConfigScope } from './types';
+import { CONFIG_SCOPES, type ConfigScope } from './types';
+
+export const CONFIG_APP = 'config';
 
 /** A place in one addon's settings. */
 export interface ConfigTarget {
@@ -25,7 +27,8 @@ export interface ConfigTarget {
 
 /** Serializable route inputs; the owning realm checks player permissions independently. */
 export const configParameters = {
-  scope: { type: 'string', enum: ['server', 'dimension', 'player'], optional: true },
+  focus: { type: 'string', optional: true },
+  scope: { type: 'string', enum: CONFIG_SCOPES, optional: true },
   scopeId: { type: 'string', optional: true },
   path: { type: 'string', optional: true },
   list: { type: 'string', optional: true },

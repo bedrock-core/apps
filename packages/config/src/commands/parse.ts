@@ -14,28 +14,20 @@ export type ScopedSchemas = Record<ConfigScope, FlatSchemaLike>;
 /** What a command argument turned into, or why it could not. */
 export type Parsed = { ok: true; value: boolean | number | string } | { ok: false; message: string };
 
-/**
- * Keys a command can carry — every key the schema declares.
- *
- * Lists used to be filtered out here for want of a single-value spelling, which made autocomplete
- * offer a key only to fail on submit. `add`, `remove` and a comma-separated `set` are that
- * spelling, and chat is the only place a list can be edited at all, so hiding them was hiding the
- * setting. Nothing else is held back either: an entry whose `type` this build has never seen still
- * reads with `get`, and only refuses on the write, which is the same bargain the screens make.
- */
+/** Command keys address editable settings and lists. Collection rows need a source ID. */
 export function editableKeys(schema: FlatSchemaLike): string[] {
-  return Object.keys(schema);
+  return Object.keys(schema).filter(key => !['collection', 'label'].includes(schema[key].type));
 }
 
-/** `server.pricing.taxRate` → `['server', 'pricing.taxRate']`. */
+/** `world.pricing.taxRate` → `['world', 'pricing.taxRate']`. */
 export function splitScopedKey(key: string): [ConfigScope, string] {
   const dot = key.indexOf('.');
   const head = dot === -1 ? key : key.slice(0, dot);
   const scope = CONFIG_SCOPES.find(candidate => candidate === head);
 
   // Unreachable through the enum, which only offers prefixed keys; a bare key is treated as
-  // server scope so a hand-typed one still means something rather than throwing.
-  return scope ? [scope, key.slice(dot + 1)] : ['server', key];
+  // world scope so a hand-typed one still means something rather than throwing.
+  return scope ? [scope, key.slice(dot + 1)] : ['world', key];
 }
 
 /** Convert one command argument to the value its schema entry describes. */

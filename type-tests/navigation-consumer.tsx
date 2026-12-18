@@ -1,7 +1,7 @@
 /** @jsxImportSource @bedrock-core/ui-runtime */
 import { CommonActions, createStackNavigator, type StaticParamList } from '@bedrock-core/navigation';
 import { Panel, type FunctionComponent } from '@bedrock-core/ui-runtime';
-import { configNavigationScreen } from '../packages/config/src/compiled/navigation.screen';
+import { ScopePicker } from '../packages/config/src/compiled/picker.screen';
 import { GuideButton, GuideFooterButton, GuideIndexLink } from '../packages/guides/src/navigation/controls';
 
 const Page: FunctionComponent = () => <Panel />;
@@ -19,7 +19,7 @@ CommonActions.navigate(home);
 // @ts-expect-error Consumer actions remain restricted to the registered root.
 CommonActions.navigate('private-config-route');
 
-export const ConfigScreen = configNavigationScreen({ server: { enabled: { type: 'boolean', default: true, label: 'Enabled' } } });
+export const ConfigScreen: FunctionComponent = () => <ScopePicker />;
 export const GuideControls: FunctionComponent = () => (
   <>
     <GuideButton edge={'page:private'}>{'Private page'}</GuideButton>

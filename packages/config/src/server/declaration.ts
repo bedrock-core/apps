@@ -4,7 +4,7 @@
  * ```ts
  * const { config } = core.register({ manifest, config: registerConfig(definition) });
  *
- * config.server.taxRate.get();   // typed by the definition
+ * config.world.taxRate.get();   // typed by the definition
  * ```
  *
  * Installing acquires the library-owned ConfigService and returns typed scope accessors.
@@ -12,6 +12,7 @@
  * subscriptions and namespaced database until uninstall or rollback; an empty service can remain.
  */
 import type { Declaration, Installation, Runtime } from '@bedrock-core/server-runtime';
+import type { ConfigSources } from '../config/sources';
 import type { Config } from './config-service';
 import { configOf } from './service';
 import type { ConfigDefinition } from './schema';
@@ -26,11 +27,11 @@ export interface ConfigDeclaration<I extends ConfigDefinition> extends Declarati
 }
 
 /** Declare this addon's config: the scopes, their entries, and the schema version. */
-export function registerConfig<I extends ConfigDefinition>(definition: I): ConfigDeclaration<I> {
+export function registerConfig<const I extends ConfigDefinition>(definition: I, sources?: ConfigSources): ConfigDeclaration<I> {
   return {
     definition,
     install(core: Runtime, lifetime): Installation<Config<I>> {
-      return { value: configOf(core).define(definition, lifetime) };
+      return { value: configOf(core).define(definition, lifetime, sources) };
     },
   };
 }

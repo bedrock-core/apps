@@ -25,6 +25,16 @@ export function GuideAddonSidebar({ namespace }: { namespace: string }): JSX.Ele
           row={(item: GuideAddon, index: number): JSX.Element => (
             <Panel width={'100%'}>
               <Panel margin={itemMargin} height={itemSize}>
+                <Panel
+                  position={'absolute'}
+                  left={0}
+                  top={0}
+                  width={'100%'}
+                  height={'100%'}
+                  liveVisible={true}
+                  visible={item.selected}
+                  background={textures.backgroundSelected}
+                />
                 <Button
                   position={'absolute'}
                   left={0}

@@ -135,13 +135,13 @@ export default defineConfig([
     },
   },
 
-  {
+  ...['config', 'guides'].map(name => ({
     basePath: __dirname,
-    files: ['packages/guides/src/builder/**/*.ts'],
+    files: [`packages/${name}/src/builder/**/*.ts`],
     languageOptions: {
-      parserOptions: { projectService: false, project: `${__dirname}/packages/guides/tsconfig.builder.json` },
+      parserOptions: { projectService: false, project: `${__dirname}/packages/${name}/tsconfig.builder.json` },
     },
-  },
+  })),
 
   // Generator filter files
   {

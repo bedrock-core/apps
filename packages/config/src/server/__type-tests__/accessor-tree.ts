@@ -18,7 +18,7 @@ export enum Coin { Emerald = 'emerald', Gold = 'gold' }
  * reusable if more type tests land beside this one.
  */
 export const SCHEMA = {
-  server: {
+  world: {
     economy: {
       $label: 'Economy',
       $description: 'Named group, two levels of children under it.',
@@ -42,18 +42,18 @@ declare const config: Config<typeof SCHEMA>;
 
 // ─── Leaves narrow to their real types, at any depth ──────────────────────────
 
-export const start: number = config.server.economy.balances.start.get();
-export const kind: 'a' | 'b' = config.server.economy.currency.kind.get();
-export const coin: Coin = config.server.economy.currency.coin.get();
+export const start: number = config.world.economy.balances.start.get();
+export const kind: 'a' | 'b' = config.world.economy.currency.kind.get();
+export const coin: Coin = config.world.economy.currency.coin.get();
 
 /** A multiselect narrows to its options' union, as a select does; a list stays open. */
-export const picks: ('x' | 'y')[] = config.server.picks.get();
-export const coins: Coin[] = config.server.coins.get();
-export const tags: string[] = config.server.tags.get();
+export const picks: ('x' | 'y')[] = config.world.picks.get();
+export const coins: Coin[] = config.world.coins.get();
+export const tags: string[] = config.world.tags.get();
 
 // ─── A group yields its nested value shape, WITHOUT its own metadata ──────────
 
-const economy = config.server.economy.get();
+const economy = config.world.economy.get();
 
 export const nested: number = economy.balances.start;
 
@@ -62,15 +62,15 @@ export const leaked = economy.$label;
 
 // ─── Writes exclude metadata too ──────────────────────────────────────────────
 
-config.server.economy.patch({ balances: { start: 2 } });
+config.world.economy.patch({ balances: { start: 2 } });
 
 // @ts-expect-error -- $label is not a setting, so there is nothing to patch
-config.server.economy.patch({ $label: 'nope' });
+config.world.economy.patch({ $label: 'nope' });
 
 // ─── A subscription at any depth is typed to that node's value ────────────────
 
-config.server.economy.balances.start.subscribe((next: number, prev: number) => void [next, prev]);
-config.server.economy.subscribe((next: { balances: { start: number } }) => void next);
+config.world.economy.balances.start.subscribe((next: number, prev: number) => void [next, prev]);
+config.world.economy.subscribe((next: { balances: { start: number } }) => void next);
 
 // @ts-expect-error -- a leaf's listener takes the leaf's type
-config.server.economy.balances.start.subscribe((next: string) => void next);
+config.world.economy.balances.start.subscribe((next: string) => void next);

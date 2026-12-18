@@ -3,22 +3,27 @@ import { currentI18n } from '@bedrock-core/i18n';
 import type { DisplayText } from '@bedrock-core/i18n';
 import type { Runtime } from '@bedrock-core/server-runtime';
 import { configOf } from '../server';
-import { compiledTitleOf, render } from '@bedrock-core/ui-runtime';
-import { trailText, type TrailBack } from '@bedrock-core/ore-styled';
+import { compiledTitleOf, render, waitForTransition, type JSX } from '@bedrock-core/ui-runtime';
+import { trailText } from '@bedrock-core/ore-styled';
 import { world, type Player } from '@minecraft/server';
-import { buildSectionTree, findSection, isPureSection, listEntries, schemaDefaultsPatch, type SectionNode } from '../config/schema';
-import { buildNestedPatch, mergeNested, resolveInitialValue, toItems } from '../config/nested';
+import { resolveOptions } from '../config/sources';
+import { flattenSchema, flattenGroups, listIssue, isEntry, type CollectionRow, type NamedOption, type FlatSchema, type FlatGroups } from '../server/schema';
+import { rowValue, sameValue } from '../server/document';
+import { rowGroup, rowPath, isFormField, formEntries, buildSectionTree, findSection, listEntries, schemaDefaultsPatch, type SectionNode } from '../config/schema';
+import { isRecord, buildNestedPatch, mergeNested, resolveInitialValue, toItems } from '../config/nested';
 import { getRoster, getScopeValues, hasResetValues, patchScope, scopeGroups, scopeSchema } from '../config/values';
 import { i18n, translationsFor } from '../i18n';
 import { allowedScopes, canEditScope, isOperator } from '../permissions';
-import { currentLocation, renderDestination, type ScreenLocation } from '@bedrock-core/navigation/runtime';
-import type { ConfigTarget } from '../target';
-import { configNavigation, sectionRoutes } from './navigation.screen';
+import { currentLocation, hasBackDestination, renderDestination, type ScreenLocation } from '@bedrock-core/navigation/runtime';
+import { navigateAsync } from '@bedrock-core/navigation';
+import { navigation } from '@bedrock-core/navigation/core';
+import { CONFIG_APP } from '../target';
 import { validateField, type FieldError } from '../config/validation';
+import type { ConfigAddon, ConfigSidebarProps } from './ConfigSidebar';
 import type { PickerModel } from './picker.screen';
 import type { ConfigScope, EntrySchema } from '../types';
 import { ConfirmReset, confirmResetElement } from './confirm.screen';
-import { MENU_ROWS, MenuList, menuListElement, pageOf, type MenuListRow } from './menu.screen';
+import { MENU_ROWS, MenuList, PlayerRoot, playerRootElement, menuListElement, sectionListElement, choiceListElement, pageOf, type MenuListModel, type MenuListRow } from './menu.screen';
 import { ScopePicker, scopePickerElement } from './picker.screen';
 import { itemsListElement, type ItemsListRow, LIST_ROWS, pageOfItems } from './items.screen';
 import { ITEM_FIELD, OPTION_OF, shapedElement, shapedItemScreen, shapedScreen } from './shaped';
@@ -28,13 +33,13 @@ import { ITEM_FIELD, OPTION_OF, shapedElement, shapedItemScreen, shapedScreen } 
 /** Whether this build carries the compiled scope picker. */
 export const canPresentScopePicker = (): boolean => compiledTitleOf(ScopePicker) !== undefined;
 
+export const canPresentPlayerRoot = (): boolean => compiledTitleOf(PlayerRoot) !== undefined;
+
 /** Whether this build carries the compiled reset confirmation. */
 export const canPresentConfirmReset = (): boolean => compiledTitleOf(ConfirmReset) !== undefined;
 
 /** Whether this build carries the compiled menu list the roster and the sections show on. */
 export const canPresentMenuList = (): boolean => compiledTitleOf(MenuList) !== undefined;
-
-/** Whether this build carries the editor the rows and the list items are typed in. */
 
 /** Where the picker sends a press it does not answer itself. */
 export interface ScopePickerOpeners {
@@ -45,6 +50,7 @@ export interface ScopePickerOpeners {
 }
 
 const { key } = i18n;
+const general = (): DisplayText => ({ translate: key($ => $.config.general) });
 
 /** The addon's display name as a reference: its key, which the client resolves; its id when it is not registered. */
 const addonNameOf = (core: Runtime, addonId: string): DisplayText => {
@@ -55,14 +61,14 @@ const addonNameOf = (core: Runtime, addonId: string): DisplayText => {
 
 /** A scope's label as a reference. */
 const scopeLabelOf = (scope: ConfigScope): DisplayText => ({
-  translate: scope === 'server'
-    ? key($ => $.scope.server.label)
-    : scope === 'dimension' ? key($ => $.scope.dimension.label) : key($ => $.scope.player.label),
+  translate: scope === 'world'
+    ? key($ => $.scope.world.label)
+    : key($ => $.scope.player.label),
 });
 
-/** What a dimension or player is called on screen: the player's name, the dimension's id. */
-const entityNameOf = (scope: ConfigScope, entityId: string): string =>
-  (scope === 'player' ? world.getAllPlayers().find(candidate => candidate.id === entityId)?.name ?? entityId : entityId);
+/** Resolve the player's name for the breadcrumb. */
+const entityNameOf = (entityId: string): string =>
+  world.getAllPlayers().find(candidate => candidate.id === entityId)?.name ?? entityId;
 
 /** Where in the addon's config a screen is: the addon, the scope, the entity, the sections. */
 export interface ConfigPlace {
@@ -88,8 +94,8 @@ export function trailOf(core: Runtime, place: ConfigPlace): DisplayText[] {
 
   trail.push(scopeLabelOf(scope));
 
-  if (scope !== 'server' && entityId !== undefined) {
-    trail.push(entityNameOf(scope, entityId));
+  if (scope !== 'world' && entityId !== undefined) {
+    trail.push(entityNameOf(entityId));
   }
 
   if (path === '') {
@@ -111,21 +117,13 @@ export function trailOf(core: Runtime, place: ConfigPlace): DisplayText[] {
 
   const entry = scopeSchema(core, scope)[path];
 
-  if (entry?.type === 'list') { trail.push({ translate: entry.label }); }
+  if (entry && !isFormField(entry)) { trail.push({ translate: entry.label }); }
 
   return trail;
 }
 
-/**
- * The trail one screen is titled with, as the single message its label carries.
- *
- * The segments are resolved in the viewing player's language to decide which of
- * them fit, and travel as themselves so the client resolves them again in the
- * language it is set to. A screen whose back control is a labelled cancel
- * leaves the trail less room than one wearing the icon.
- */
-const titleTrail = (player: Player, trail: readonly DisplayText[], back: TrailBack = 'icon'): DisplayText =>
-  trailText(trail, translationsFor(currentI18n()?.forPlayer(player).resolve).resolve, { back });
+const titleTrail = (player: Player, trail: readonly DisplayText[]): DisplayText =>
+  trailText(trail, translationsFor(currentI18n()?.forPlayer(player).resolve).resolve);
 
 /** Reset is available only to an authorized viewer with current non-default values. */
 const canReset = (core: Runtime, player: Player, scope: ConfigScope, entityId?: string): boolean =>
@@ -136,17 +134,80 @@ function patchForPlayer(core: Runtime, player: Player, scope: ConfigScope, entit
   if (canEditScope(player, scope, entityId)) { patchScope(core, scope, entityId, patch); }
 }
 
-function pickerModel(core: Runtime, player: Player, addonId: string, openers: ScopePickerOpeners, again: (location?: ScreenLocation) => void): PickerModel {
-  const { t } = translationsFor(currentI18n()?.forPlayer(player).resolve);
+// Player tags let separately installed Config owners share the same preference.
+const compactTag = 'bedrock_core:config_compact';
+
+export interface ConfigPresentation {
+  location?: ScreenLocation;
+  enter?: string;
+  focus?: string;
+}
+
+async function afterExit(player: Player, show: () => void): Promise<void> {
+  if (await waitForTransition(player)) { show(); }
+}
+
+function present(element: JSX.Element, player: Player, { location, enter }: ConfigPresentation = {}): void {
+  const transition = { size: player.hasTag(compactTag) ? 'compact' : 'full', enter };
+
+  if (location === undefined) { render(element, player, { transition }); } else { renderDestination(element, player, location, { transition }); }
+}
+
+function renderWindow(element: JSX.Element, player: Player, view: ConfigPresentation = {}): void {
+  const onResize = async (compact: boolean): Promise<void> => {
+    const location = currentLocation(player) ?? view.location;
+
+    if (compact) { player.addTag(compactTag); } else { player.removeTag(compactTag); }
+
+    if (await waitForTransition(player)) { present(root, player, { location, enter: 'resize' }); }
+  };
+
+  const root = { ...element, props: { ...element.props, onResize } };
+
+  present(root, player, view);
+}
+
+type RootMenu = ConfigSidebarProps & { trail: DisplayText; canGoBack: boolean };
+
+function addonSidebar(core: Runtime, player: Player, addonId: string): RootMenu {
   const addonName = addonNameOf(core, addonId);
-  const scopes = allowedScopes(player).filter(scope => Object.keys(scopeSchema(core, scope)).length > 0);
+  const { screens } = navigation(core);
+  const owners = core.registry.all()
+    .filter(({ id }) => screens.find(id, CONFIG_APP) !== undefined)
+    .map(({ id, manifest }) => ({ id, name: addonNameOf(core, id), icon: 'textures/' + manifest.namespace + '/pack_icon' }))
+    .sort((a, b) => a.id.localeCompare(b.id));
+  const active = owners.findIndex(owner => owner.id === addonId);
+  const addons = owners.map((owner, index): ConfigAddon => ({
+    ...owner, selected: owner.id === addonId, transition: index === active ? 'fade' : index > active ? 'up' : 'down',
+  }));
 
   return {
     trail: titleTrail(player, [addonName, { translate: key($ => $.config.breadcrumb) }]),
-    scopes, canReset: canReset(core, player, 'server'),
+    canGoBack: hasBackDestination(player),
+    addons,
+    onAddon: async (id): Promise<void> => {
+      const row = addons.find(item => item.id === id);
+      const entry = screens.find(id, CONFIG_APP);
+
+      if (row && entry && await waitForTransition(player)) {
+        await navigateAsync(entry.key, player, { resetHistory: true, transition: { enter: row.transition } });
+      }
+    },
+  };
+}
+
+function pickerModel(core: Runtime, player: Player, addonId: string, openers: ScopePickerOpeners, again: (location?: ScreenLocation) => void): PickerModel {
+  const { t } = translationsFor(currentI18n()?.forPlayer(player).resolve);
+  const scopes = allowedScopes(player).filter(scope => Object.keys(scopeSchema(core, scope)).length > 0);
+
+  return {
+    ...addonSidebar(core, player, addonId),
+    scopes, canReset: canReset(core, player, 'world'),
     onScope: (scope): unknown => openers.scope(addonId, scope),
-    onReset: (): void => {
-      if (!canReset(core, player, 'server')) {
+    onReset: async (): Promise<void> => {
+      if (!await waitForTransition(player)) { return; }
+
+      if (!canReset(core, player, 'world')) {
         again();
 
         return;
@@ -155,75 +216,30 @@ function pickerModel(core: Runtime, player: Player, addonId: string, openers: Sc
       const returnLocation = currentLocation(player);
 
       presentConfirmReset(core, player, {
-        trail: [addonName, scopeLabelOf('server')], target: t($ => $.scope.server.label),
-        onConfirm: (): void => {
-          if (canReset(core, player, 'server')) { patchForPlayer(core, player, 'server', undefined, schemaDefaultsPatch(scopeSchema(core, 'server'))); }
+        trail: [addonNameOf(core, addonId), scopeLabelOf('world')], target: t($ => $.scope.world.label),
+        onConfirm: (): Promise<void> => {
+          if (canReset(core, player, 'world')) { patchForPlayer(core, player, 'world', undefined, schemaDefaultsPatch(scopeSchema(core, 'world'))); }
 
-          again(returnLocation);
+          return afterExit(player, () => again(returnLocation));
         },
-        onCancel: (): void => { again(returnLocation); },
+        onCancel: (): Promise<void> => afterExit(player, () => again(returnLocation)),
       });
     },
     onBack: (): unknown => openers.back(addonId),
   };
 }
 
-/** Presents the compiled schema menu stack, retaining the owner's logical destination. */
-export function presentConfigNavigation(
-  core: Runtime, player: Player, target: ConfigTarget,
-  open: (target: ConfigTarget) => unknown, leave: () => unknown, location?: ScreenLocation,
-): boolean {
-  const Navigation = configNavigation();
-  const { scope, scopeId, path = '' } = target;
+export function presentScopePicker(core: Runtime, player: Player, addonId: string, openers: ScopePickerOpeners, view: ConfigPresentation = {}): void {
+  const again = (location = view.location): void => { presentScopePicker(core, player, addonId, openers, { location, enter: 'back' }); };
 
-  if (Navigation === undefined || compiledTitleOf(Navigation) === undefined || target.list !== undefined) { return false; }
-
-  if (scope !== undefined && ((scope !== 'server' && scopeId === undefined)
-    || !isSectionLevel(core, { addonId: core.id, scope, entityId: scopeId, path, trail: [] }))) { return false; }
-
-  const routes = scope === undefined
-    ? ['picker']
-    : sectionRoutes(scope, buildSectionTree(scopeSchema(core, scope), scopeGroups(core, scope)), path);
-
-  const again = (confirmed = location): void => { presentConfigNavigation(core, player, target, open, leave, confirmed); };
-
-  const picker = pickerModel(core, player, core.id, {
-    scope: (_addonId, at): unknown => open({ kind: 'config', addonId: core.id, scope: at }),
-    back: leave,
-  }, again);
-  const element = (
-    <Navigation
-      model={{
-        picker,
-        scopes: allowedScopes(player).filter(at => at === 'server' || (at === scope && scopeId !== undefined)),
-        trail: (at, prefix): DisplayText => titleTrail(player, trailOf(core, { addonId: core.id, scope: at, entityId: at === scope ? scopeId : undefined, path: prefix })),
-        onOpen: (at, prefix, list): unknown => open({
-          kind: 'config', addonId: core.id, scope: at,
-          ...at === scope && scopeId !== undefined ? { scopeId } : {},
-          ...prefix === undefined ? {} : { path: prefix }, ...list === undefined ? {} : { list },
-        }),
-        onScopeBack: (at): unknown => isOperator(player) ? open({ kind: 'config', addonId: core.id, scope: at }) : leave(),
-      }}
-      routes={routes}
-    />
-  );
-
-  if (location === undefined) { render(element, player); } else { renderDestination(element, player, location); }
-
-  return true;
-}
-
-export function presentScopePicker(core: Runtime, player: Player, addonId: string, openers: ScopePickerOpeners): void {
-  const again = (): void => { presentScopePicker(core, player, addonId, openers); };
-
-  render(scopePickerElement(pickerModel(core, player, addonId, openers, again)), player);
+  renderWindow(scopePickerElement(pickerModel(core, player, addonId, openers, again)), player, view);
 }
 
 /** What a reset asks about, and where each answer leads. */
 export interface ConfirmResetRequest {
   /** The trail the screen is titled with. */
   trail: readonly DisplayText[];
-  /** What the question names: the scope's label, or the dimension or player being reset. */
+  /** What the question names: the scope's label, or the player being reset. */
   target: string;
   /** Performs the reset, then shows whatever comes next. */
   onConfirm: () => unknown;
@@ -234,7 +250,7 @@ export interface ConfirmResetRequest {
 export function presentConfirmReset(_core: Runtime, player: Player, request: ConfirmResetRequest): void {
   const { t } = translationsFor(currentI18n()?.forPlayer(player).resolve);
 
-  render(confirmResetElement({
+  present(confirmResetElement({
     trail: titleTrail(player, request.trail),
     question: t($ => $.reset.question, { target: request.target }),
     onConfirm: request.onConfirm,
@@ -245,36 +261,36 @@ export function presentConfirmReset(_core: Runtime, player: Player, request: Con
 /** Where the roster sends a press it does not answer itself. */
 export interface EntityRosterOpeners {
   /** Opens one entity's settings: its sections, or its editor. */
-  entity: (addonId: string, scope: 'dimension' | 'player', entityId: string) => unknown | Promise<unknown>;
+  entity: (addonId: string, scope: 'player', entityId: string) => unknown | Promise<unknown>;
   /** Where Back leads: the addon's scope picker. */
   back: (addonId: string) => unknown | Promise<unknown>;
 }
 
 /**
- * The roster of a dimension or player scope: one row per known dimension or
- * online player the viewer may edit, each opening that entity's settings and
- * resetting them in place after asking.
+ * Each authorized player row opens the selected player's settings and offers
+ * a reset with confirmation.
  */
 export function presentEntityRoster(
   core: Runtime,
   player: Player,
-  target: { addonId: string; scope: 'dimension' | 'player' },
+  target: { addonId: string; scope: 'player' },
   openers: EntityRosterOpeners,
-  page = 1,
+  view: ConfigPresentation = {},
+  page?: number,
 ): void {
   const { addonId, scope } = target;
   const trail = trailOf(core, { addonId, scope });
   const roster = configOf(core).local !== undefined && allowedScopes(player).includes(scope)
-    ? getRoster(scope).filter(entry => isOperator(player) || entry.id === player.id)
+    ? getRoster().filter(entry => isOperator(player) || entry.id === player.id)
     : [];
-  const shown = pageOf(roster, page);
+  const shown = pageOf(roster, page ?? pageContaining(roster.findIndex(row => row.id === view.focus)));
 
-  const again = (at = shown.page): void => { presentEntityRoster(core, player, target, openers, at); };
+  const again = (at = shown.page): void => { presentEntityRoster(core, player, target, openers, { location: view.location, enter: 'back' }, at); };
 
-  render(menuListElement({
+  renderWindow(menuListElement({
     trail: titleTrail(player, trail),
     rows: shown.rows.map((entry): MenuListRow => ({ title: entry.name, action: canReset(core, player, scope, entry.id) ? 'reset' : undefined })),
-    empty: { translate: scope === 'player' ? key($ => $.roster.noPlayers) : key($ => $.roster.noDimensions) },
+    empty: { translate: key($ => $.roster.noPlayers) },
     page: shown.page,
     pages: shown.pages,
     onRow: (index): unknown => {
@@ -282,7 +298,9 @@ export function presentEntityRoster(
 
       return entry === undefined ? undefined : openers.entity(addonId, scope, entry.id);
     },
-    onReset: (index): void => {
+    onReset: async (index): Promise<void> => {
+      if (!await waitForTransition(player)) { return; }
+
       const entry = shown.rows[index];
 
       if (entry === undefined || !canReset(core, player, scope, entry.id)) {
@@ -292,21 +310,31 @@ export function presentEntityRoster(
       presentConfirmReset(core, player, {
         trail: [...trail, entry.name],
         target: entry.name,
-        onConfirm: (): void => {
+        onConfirm: (): Promise<void> => {
           if (canReset(core, player, scope, entry.id)) { patchForPlayer(core, player, scope, entry.id, schemaDefaultsPatch(scopeSchema(core, scope))); }
 
-          again();
+          return afterExit(player, () => again());
         },
-        onCancel: (): void => { again(); },
+        onCancel: (): Promise<void> => afterExit(player, () => again()),
       });
     },
-    onPage: (at): void => { again(at); },
+    onPage: (at): Promise<void> => afterExit(player, () => again(at)),
     onBack: (): unknown => openers.back(addonId),
-  }), player);
+  }), player, view);
+}
+
+/** The schema path is static. A selected row ID never becomes part of a dot-path. */
+interface RowEditor {
+  prefix: string;
+  schema: FlatSchema;
+  groups: FlatGroups;
+  values: () => Record<string, unknown>;
+  patch: (update: Record<string, unknown>) => void;
 }
 
 /** One level of the config tree to show. */
 export interface SectionTarget {
+  row?: RowEditor;
   addonId: string;
   scope: ConfigScope;
   entityId?: string;
@@ -318,8 +346,8 @@ export interface SectionTarget {
 
 /** Where a level of the tree sends a press it does not answer itself. */
 export interface SectionListOpeners {
-  /** Opens a section holding settings: the editor for it. */
-  editor: (target: SectionTarget) => unknown | Promise<unknown>;
+  /** Open a child or restore its parent with the given row in view. */
+  level: (target: SectionTarget, focus?: string) => unknown | Promise<unknown>;
   /** Opens one list setting's editor. `key` is the list's dot-path within the scope. */
   list: (target: SectionTarget & { key: string }) => unknown | Promise<unknown>;
   /** Where Back leads from the scope root: the roster, or the picker. */
@@ -332,223 +360,376 @@ const sectionAt = (core: Runtime, target: SectionTarget): SectionNode | undefine
     return undefined;
   }
 
-  return findSection(buildSectionTree(scopeSchema(core, target.scope), scopeGroups(core, target.scope)), target.path);
+  return findSection(buildSectionTree(schemaFor(core, target), target.row?.groups ?? scopeGroups(core, target.scope)), target.path);
 };
 
-/** Whether the level `target` names holds sections and lists but no settings of its own. */
-export const isSectionLevel = (core: Runtime, target: SectionTarget): boolean => {
+/** Mixed levels keep the current path for storage and open their fields under General. */
+export function isSectionLevel(core: Runtime, target: SectionTarget): boolean {
   const section = sectionAt(core, target);
 
-  return section !== undefined && isPureSection(section);
-};
-
-/**
- * A level of the config tree that holds sections and no settings of its own:
- * one row per child section and per list setting, and nothing to submit. A
- * child holding settings opens the editor; one holding only sections opens
- * another level here. Nothing is fetched: only the editor needs values.
- */
-export function presentSectionList(core: Runtime, player: Player, target: SectionTarget, openers: SectionListOpeners, page = 1): void {
-  const section = sectionAt(core, target);
-  const children = section?.children ?? [];
-  const lists = section === undefined ? [] : listEntries(section);
-  const all: MenuListRow[] = [
-    ...children.map((child): MenuListRow => ({ title: { translate: child.label }, ...child.description === undefined ? {} : { subtitle: { translate: child.description } } })),
-    ...lists.map(([, entry]): MenuListRow => ({ title: { translate: entry.label }, ...entry.description === undefined ? {} : { subtitle: { translate: entry.description } } })),
-  ];
-  const shown = pageOf(all, page);
-
-  const parent = (): unknown => {
-    if (target.path === '') {
-      return openers.back(target);
-    }
-
-    // Up one level: the path and the trail both lose their last segment.
-    const path = target.path.slice(0, Math.max(0, target.path.lastIndexOf('.')));
-    const trail = target.trail.slice(0, -1);
-
-    return openLevel(core, player, { ...target, path, trail }, openers);
-  };
-
-  render(menuListElement({
-    trail: titleTrail(player, target.trail),
-    rows: shown.rows,
-    empty: { translate: key($ => $.config.empty) },
-    page: shown.page,
-    pages: shown.pages,
-    onRow: (index): unknown => {
-      const at = (shown.page - 1) * MENU_ROWS + index;
-      const child = children[at];
-
-      if (child !== undefined) {
-        return openLevel(core, player, { ...target, path: child.path, trail: [...target.trail, { translate: child.label }] }, openers);
-      }
-
-      const list = lists[at - children.length];
-
-      return list === undefined
-        ? undefined
-        : openers.list({ ...target, key: list[0], trail: [...target.trail, { translate: list[1].label }] });
-    },
-    onPage: (at): void => { presentSectionList(core, player, target, openers, at); },
-    onBack: parent,
-  }), player);
+  return !!section && (section.children.length > 0 || listEntries(section).length > 0);
 }
 
-/** Opens one level of the tree where buttons-or-editor is decided, the way a press decides it. */
-export const openLevel = (core: Runtime, player: Player, target: SectionTarget, openers: SectionListOpeners): unknown => {
-  if (isSectionLevel(core, target)) {
-    presentSectionList(core, player, target, openers);
+interface MenuAction extends MenuListRow {
+  id: string;
+  open: () => unknown;
+}
 
-    return undefined;
+function presentMenu(
+  player: Player, rows: MenuAction[], trail: DisplayText, back: () => unknown,
+  view: ConfigPresentation, { page, choice, root }: { page?: number; choice?: MenuListModel['choice']; root?: RootMenu } = {},
+): void {
+  const focus = view.focus === undefined && choice === 'single'
+    ? rows.findIndex(row => row.selected)
+    : rows.findIndex(row => row.id === view.focus);
+  const shown = pageOf(rows, page ?? pageContaining(focus));
+  const model: MenuListModel = {
+    trail, rows: shown.rows, choice,
+    empty: { translate: key($ => $.config.empty) },
+    page: shown.page, pages: shown.pages,
+    onRow: (index): unknown => {
+      const row = shown.rows[index];
+
+      if (choice === 'single' && row?.selected) { return; }
+
+      return row?.open();
+    },
+    onPage: (at): Promise<void> => afterExit(player, () => presentMenu(player, rows, trail, back, { location: view.location }, { page: at, choice, root })),
+    onBack: back,
+  };
+  const element = root ? playerRootElement({ ...model, ...root }) : choice ? choiceListElement(model) : sectionListElement(model);
+
+  renderWindow(element, player, view);
+}
+
+export function presentSectionList(core: Runtime, player: Player, target: SectionTarget, openers: SectionListOpeners, view: ConfigPresentation = {}, page?: number): void {
+  const section = sectionAt(core, target);
+
+  if (!section) {
+    void openers.back(target);
+
+    return;
   }
 
-  return openers.editor(target);
-};
+  const parent = (): unknown => {
+    if (!target.path) { return openers.back(target); }
 
-/**
- * One list setting, as a screen of its items.
- *
- * A list is the one entry type the native modal has no control for, which is
- * why a form cannot hold one: there is nothing to draw, and no third button to
- * route an editor from. A screen of rows has neither limit, so a list reached
- * from a section level gets a real editor here.
- *
- * A ROW IS THE ITEM: pressing it edits that item, and the button beside it
- * removes it. Splitting the two is what lets a row be pressed at all — with
- * remove on the row itself there is no gesture left for editing, and the
- * destructive action is the easy one to hit.
- *
- * Every change writes immediately. There is no Save: a list is one value
- * holding the whole array, so each edit is already a complete, valid value.
- * Staging them would only add a way to lose work by backing out, on a screen
- * where every action is one press to undo.
- */
+    const path = target.path.slice(0, Math.max(0, target.path.lastIndexOf('.')));
+
+    return openers.level({ ...target, path, trail: target.trail.slice(0, -1) }, target.path);
+  };
+
+  const rows = sectionRows(core, player, target, section, openers, view);
+
+  presentMenu(player, rows, titleTrail(player, target.trail), parent, view, { page });
+}
+
+/** Show the first level of personal settings alongside the available addons. */
+export function presentPlayerRoot(core: Runtime, player: Player, openers: SectionListOpeners, view: ConfigPresentation = {}): void {
+  const root = addonSidebar(core, player, core.id);
+  const target: SectionTarget = { addonId: core.id, scope: 'player', entityId: player.id, path: '', trail: [addonNameOf(core, core.id)] };
+  const section = sectionAt(core, target);
+  const rows = section ? sectionRows(core, player, target, section, openers, view) : [];
+
+  presentMenu(player, rows, root.trail, () => openers.back(target), view, { root });
+}
+
+function sectionRows(core: Runtime, player: Player, target: SectionTarget, section: SectionNode, openers: SectionListOpeners, view: ConfigPresentation): MenuAction[] {
+  const rows: MenuAction[] = [];
+  const lists = listEntries(section);
+
+  if (formEntries(section).length) {
+    const title = section.children.length || lists.length ? general() : { translate: key($ => $.config.mySettings) };
+
+    rows.push({ id: '$fields', title, open: () => afterExit(player, () => {
+      const up = (): unknown => openers.level(target, '$fields');
+
+      presentShapedEditor(core, player, { ...target, trail: [...target.trail, title] },
+        valuesFor(core, target), up, { location: view.location });
+    }) });
+  }
+
+  for (const child of section.children) {
+    const title = { translate: child.label };
+
+    rows.push({ id: child.path, title, subtitle: child.description ? { translate: child.description } : undefined,
+      open: () => openers.level({ ...target, path: child.path, trail: [...target.trail, title] }) });
+  }
+
+  for (const [id, entry] of lists) {
+    const title = { translate: entry.label };
+
+    rows.push({ id, title, subtitle: entry.description ? { translate: entry.description } : undefined,
+      open: () => openers.list({ ...target, key: id, trail: [...target.trail, title] }) });
+  }
+
+  return rows;
+}
+
+function pageContaining(index: number): number {
+  return Math.floor(Math.max(0, index) / MENU_ROWS) + 1;
+}
+
+type EntryTarget = SectionTarget & { key: string };
+
+function menuParent(target: EntryTarget, openers: SectionListOpeners): unknown {
+  const path = target.key.slice(0, Math.max(0, target.key.lastIndexOf('.')));
+
+  return openers.level({ ...target, path, trail: target.trail.slice(0, -1) }, target.key);
+}
+
+function showMessage(player: Player, translate: string): void {
+  player.sendMessage({ translate });
+}
+
+function schemaFor(core: Runtime, target: SectionTarget): Record<string, EntrySchema> {
+  return target.row?.schema ?? scopeSchema(core, target.scope);
+}
+
+function valuesFor(core: Runtime, target: SectionTarget): Record<string, unknown> {
+  return target.row?.values() ?? getScopeValues(core, target.scope, target.entityId);
+}
+
+function screenPath(target: SectionTarget, path: string): string {
+  return target.row ? target.row.prefix + (path ? '.' + path : '') : path;
+}
+
+function patchTarget(core: Runtime, player: Player, target: SectionTarget, patch: Record<string, unknown>): void {
+  if (target.row) { target.row.patch(patch); } else { patchForPlayer(core, player, target.scope, target.entityId, patch); }
+}
+
+/** Reuse the section, form and list editors with a row-local schema and values. */
+function presentRow(
+  core: Runtime, player: Player, owner: EntryTarget, schema: CollectionRow, id: string, title: string,
+  options: () => NamedOption[], current: () => unknown, back: () => Promise<void>, view: ConfigPresentation,
+): void {
+  const group = rowGroup(schema);
+  const row: RowEditor = {
+    prefix: rowPath(screenPath(owner, owner.key)),
+    schema: flattenSchema(group),
+    groups: flattenGroups(group),
+    values: () => {
+      const rows = current();
+      const value = rowValue(schema, isRecord(rows) && Object.hasOwn(rows, id) ? rows[id] : undefined);
+
+      return isEntry(schema) ? { value } : isRecord(value) ? value : {};
+    },
+    patch: (patch) => {
+      if (!options().some(option => option.name === id)) {
+        showMessage(player, key($ => $.config.unavailable));
+
+        return;
+      }
+
+      const value = isEntry(schema) ? patch.value : patch;
+
+      patchTarget(core, player, owner, buildNestedPatch({ [owner.key]: { [id]: value } }));
+    },
+  };
+  const root: SectionTarget = {
+    addonId: owner.addonId, scope: owner.scope, entityId: owner.entityId, row,
+    path: '', trail: [...owner.trail, title],
+  };
+  const location = view.location;
+  const openers: SectionListOpeners = {
+    back,
+    list: target => afterExit(player, () => presentListEditor(core, player, target, row.values(), openers, { location })),
+    level: (target, focus) => afterExit(player, () => show(target, focus)),
+  };
+
+  function show(target: SectionTarget, focus?: string): void {
+    const next = { location, focus };
+
+    if (isSectionLevel(core, target)) {
+      presentSectionList(core, player, target, openers, next);
+
+      return;
+    }
+
+    const up = (): unknown => target.path
+      ? menuParent({ ...target, key: target.path }, openers)
+      : back();
+
+    presentShapedEditor(core, player, target, row.values(), up, next);
+  }
+
+  if (isEntry(schema) && !isFormField(row.schema.value)) {
+    presentListEditor(core, player, { ...root, key: 'value' }, row.values(), { ...openers, level: back }, { location });
+  } else {
+    show(root);
+  }
+}
+
+/** A generated row is addressed by its original ID, even if the source changes order. */
+function presentSource(
+  core: Runtime, player: Player, target: EntryTarget, entry: EntrySchema, source: string,
+  openers: SectionListOpeners, view: ConfigPresentation,
+): void {
+  const options = (): NamedOption[] => resolveOptions({ source }, configOf(core).local?.sources);
+  const values = (): Record<string, unknown> => valuesFor(core, target);
+  const current = (): unknown => resolveInitialValue(target.key, entry, values());
+  const parent = (): unknown => menuParent(target, openers);
+  const choice = entry.type === 'select' ? 'single' : entry.type === 'multiselect' ? 'multiple' : undefined;
+  const selection = current();
+  const selected = new Set(Array.isArray(selection) ? toItems(selection) : [String(selection)]);
+  const rows = options().map(({ name, text }): MenuAction => ({
+    id: name, title: text,
+    selected: choice && selected.has(name),
+    subtitle: entry.row && text !== name ? name : undefined,
+    open: (): unknown => {
+      if (!canEditScope(player, target.scope, target.entityId)) { return openers.back(target); }
+
+      const refresh = (): Promise<void> => afterExit(player, () => presentSource(core, player, target, entry, source, openers,
+        { location: view.location, enter: choice ? 'fade' : 'back', focus: name }));
+
+      if (!options().some(option => option.name === name)) {
+        showMessage(player, key($ => $.config.unavailable));
+
+        return refresh();
+      }
+
+      const value = current();
+      const row = entry.row;
+
+      if (row) {
+        return afterExit(player, () => presentRow(core, player, target, row, name, text, options, current, refresh, view));
+      }
+
+      const choices = toItems(value);
+      const next = entry.type === 'select'
+        ? name
+        : choices.includes(name) ? choices.filter(id => id !== name) : [...choices, name];
+
+      patchTarget(core, player, target, buildNestedPatch({ [target.key]: next }));
+
+      return refresh();
+    },
+  }));
+
+  presentMenu(player, rows, titleTrail(player, target.trail), parent, view, { choice });
+}
+
 export function presentListEditor(
   core: Runtime,
   player: Player,
   target: SectionTarget & { key: string },
   values: Record<string, unknown>,
   openers: SectionListOpeners,
+  view: ConfigPresentation = {},
   page = 1,
 ): void {
-  const entry = scopeSchema(core, target.scope)[target.key];
+  const entry = schemaFor(core, target)[target.key];
 
-  if (entry === undefined) {
+  if (!entry || isFormField(entry) || !canEditScope(player, target.scope, target.entityId)) {
     void openers.back(target);
 
     return;
   }
 
-  const items = toItems(resolveInitialValue(target.key, entry, values));
-  const canAdd = entry.maxItems === undefined || items.length < entry.maxItems;
+  if (entry.source) {
+    presentSource(core, player, target, entry, entry.source, openers, view);
 
-  /** Stage and write in one step — see the note above about why there is no Save. */
-  const commit = (next: string[], at = page): void => {
-    if (!canEditScope(player, target.scope, target.entityId)) {
-      void openers.back(target);
+    return;
+  }
+
+  const items = toItems(resolveInitialValue(target.key, entry, values));
+  const shown = pageOfItems(items.map((item): ItemsListRow => ({ title: item })), page);
+  const offset = (shown.page - 1) * LIST_ROWS;
+  const again = (at = shown.page): Promise<void> => afterExit(player, () => presentListEditor(core, player, target,
+    valuesFor(core, target), openers, { location: view.location, enter: 'back' }, at));
+
+  const commit = (next: string[], at = shown.page): unknown => {
+    if (!canEditScope(player, target.scope, target.entityId)) { return openers.back(target); }
+
+    const current = valuesFor(core, target);
+
+    if (!sameValue(items, resolveInitialValue(target.key, entry, current))) {
+      showMessage(player, key($ => $.config.changed));
+
+      return again();
+    }
+
+    const issue = listIssue(entry, next);
+
+    if (issue) {
+      showMessage(player, key($ => $.list.errors[issue]));
+
+      return again();
+    }
+
+    patchTarget(core, player, target, buildNestedPatch({ [target.key]: next }));
+
+    return again(at);
+  };
+
+  const editAt = (at?: number): Promise<void> => afterExit(player, () => {
+    const apply = (value: string): unknown => {
+      const item = value.trim();
+
+      return at === undefined
+        ? commit([...items, item], 1 + Math.floor(items.length / LIST_ROWS))
+        : commit(items.map((existing, i) => i === at ? item : existing));
+    };
+
+    const custom = (): Promise<void> | void => presentItemEditor(core, player, target, at, {
+      current: at === undefined ? '' : items[at] ?? '', back: () => again(), apply,
+    });
+
+    if (!entry.suggestions) {
+      void custom();
 
       return;
     }
 
-    const patch = buildNestedPatch({ [target.key]: next });
+    const choices = resolveOptions(entry.suggestions, configOf(core).local?.sources)
+      .filter(option => entry.unique === false || !items.includes(option.name));
 
-    patchForPlayer(core, player, target.scope, target.entityId, patch);
-    presentListEditor(core, player, target, mergeNested(values, patch), openers, at);
-  };
+    presentMenu(player, [
+      { id: '$custom', title: { translate: key($ => $.list.custom) }, open: (): Promise<void> => afterExit(player, () => { void custom(); }) },
+      ...choices.map(({ name, text }) => ({ id: name, title: text, open: (): unknown => apply(name) })),
+    ], titleTrail(player, target.trail), () => again(), { location: view.location });
+  });
 
-  /**
-   * The item editor for one place in the list: an index to edit what is
-   * there, or none to add. What comes back is applied in one step — see the
-   * note above about why there is no Save.
-   */
-  const editAt = (at: number | undefined): void => {
-    presentItemEditor(core, player, target, at, {
-      current: at === undefined ? '' : items[at] ?? '',
-      back: (): void => { presentListEditor(core, player, target, values, openers, page); },
-      apply: (item: string): void => {
-        if (item === '') {
-          presentListEditor(core, player, target, values, openers, page);
-
-          return;
-        }
-
-        if (at === undefined) {
-          // A duplicate is dropped rather than reported: retyping a string
-          // already in the list changes nothing.
-          commit(items.includes(item) ? items : [...items, item]);
-
-          return;
-        }
-
-        commit(items[at] !== item && items.includes(item)
-          ? items
-          : items.map((existing: string, other: number) => (other === at ? item : existing)));
-      },
-    });
-  };
-
-  const shown = pageOfItems(items.map((item): ItemsListRow => ({ title: item })), page);
-
-  render(itemsListElement({
+  renderWindow(itemsListElement({
     trail: titleTrail(player, target.trail),
     rows: shown.rows,
     empty: { translate: key($ => $.list.empty) },
-    canAdd,
-    page: shown.page,
-    pages: shown.pages,
-    onEdit: (index): void => {
-      const at = (shown.page - 1) * LIST_ROWS + index;
+    canAdd: items.length < (entry.maxItems ?? Infinity),
+    canRemove: items.length > (entry.minItems ?? 0),
+    page: shown.page, pages: shown.pages,
+    onEdit: index => shown.rows[index] && editAt(offset + index),
+    onAdd: () => editAt(),
+    onMove: (index, direction) => {
+      const from = offset + index;
+      const to = from + direction;
 
-      if (at < items.length) {
-        editAt(at);
-      }
+      if (!shown.rows[index] || to < 0 || to >= items.length) { return; }
+
+      const next = [...items];
+
+      [next[from], next[to]] = [next[to], next[from]];
+
+      return commit(next, 1 + Math.floor(to / LIST_ROWS));
     },
-    onAdd: (): void => { editAt(undefined); },
-    onRemove: (index): void => {
-      const at = (shown.page - 1) * LIST_ROWS + index;
-
-      if (at < items.length) {
-        const next = items.filter((_: string, other: number) => other !== at);
-
-        // The last item of the last page leaves that page behind.
-        commit(next, Math.min(page, Math.max(1, Math.ceil(Math.max(1, next.length) / LIST_ROWS))));
-      }
-    },
-    onPage: (at): void => { presentListEditor(core, player, target, values, openers, at); },
-    // The section the list sits IN: a list is one setting of a level, and
-    // leaving it is leaving that setting rather than the tree. `key` is the
-    // list's dot-path, so its section is the path without the last segment —
-    // the scope's root when the list sits at the top, which is a level like any
-    // other and not the picker above it.
-    onBack: (): unknown => openLevel(core, player, {
-      ...target,
-      path: target.key.slice(0, Math.max(0, target.key.lastIndexOf('.'))),
-      trail: target.trail.slice(0, -1),
-    }, openers),
-  }), player);
+    onRemove: index => shown.rows[index] && commit(items.filter((_, other) => other !== offset + index)),
+    onPage: at => again(at),
+    onBack: () => menuParent(target, openers),
+  }), player, view);
 }
 
-/**
- * One item of a list, on the screen its list was shaped a screen for.
- *
- * A list has no native modal control, so an item is edited on its own, in a
- * text field: a list's items are free strings.
- */
 function presentItemEditor(
   _core: Runtime,
   player: Player,
   target: SectionTarget & { key: string },
   index: number | undefined,
-  item: { current: string; apply: (value: string) => void; back: () => void },
-): void {
-  const screen = shapedItemScreen(target.scope, target.key);
+  item: { current: string; apply: (value: string) => unknown; back: () => Promise<void> },
+): Promise<void> | void {
+  const screen = shapedItemScreen(target.scope, screenPath(target, target.key));
 
   if (screen === undefined) {
     console.error(`[config] no compiled item screen for ${target.scope}.${target.key} — build this pack with the ui-compiler filter`);
-    item.back();
 
-    return;
+    return item.back();
   }
 
   // No parameter: the trail already ends with the list's own label, so the
@@ -557,10 +738,10 @@ function presentItemEditor(
     translate: index === undefined ? key($ => $.list.add) : key($ => $.list.editTitle),
   };
 
-  render(shapedElement(screen, {
-    trail: titleTrail(player, [...target.trail, label], 'cancel'),
+  present(shapedElement(screen, {
+    trail: titleTrail(player, [...target.trail, label]),
     values: { [ITEM_FIELD]: item.current },
-    onSubmit: (values): void => { item.apply(String(values[ITEM_FIELD] ?? '')); },
+    onSubmit: (values): unknown => item.apply(String(values[ITEM_FIELD] ?? '')),
     // A modal's dismiss is its only other control, so it is the way back to the
     // list rather than the way out of the UI.
     onCancel: item.back,
@@ -582,24 +763,23 @@ export function presentShapedEditor(
   target: SectionTarget,
   values: Record<string, unknown>,
   back?: () => unknown,
+  view: ConfigPresentation = {},
   errors: Readonly<Record<string, DisplayText>> = {},
 ): boolean {
-  const screen = shapedScreen(target.scope, target.path);
+  const screen = shapedScreen(target.scope, screenPath(target, target.path));
 
   if (screen === undefined || compiledTitleOf(screen) === undefined) {
     return false;
   }
 
-  const schema = scopeSchema(core, target.scope);
+  const schema = schemaFor(core, target);
 
-  render(shapedElement(screen, {
-    trail: titleTrail(player, target.trail, 'cancel'),
+  present(shapedElement(screen, {
+    trail: titleTrail(player, target.trail),
     values, errors,
-    onSubmit: (submitted: Record<string, unknown>): void => {
+    onSubmit: (submitted: Record<string, unknown>): unknown => {
       if (!canEditScope(player, target.scope, target.entityId)) {
-        void back?.();
-
-        return;
+        return back?.();
       }
 
       const patch: Record<string, unknown> = {};
@@ -609,7 +789,9 @@ export function presentShapedEditor(
       for (const [key, raw] of Object.entries(foldOptions(submitted, schema))) {
         const entry = schema[key];
 
-        if (entry === undefined) { continue; }
+        if (!entry || entry.type === 'label' || !isFormField(entry)) { continue; }
+
+        if (key.slice(0, Math.max(0, key.lastIndexOf('.'))) !== target.path) { continue; }
 
         const result = validateField(entry, raw);
 
@@ -619,22 +801,22 @@ export function presentShapedEditor(
       }
 
       if (Object.keys(rejected).length > 0) {
-        presentShapedEditor(core, player, target, mergeNested(values, buildNestedPatch(staged)), back, rejected);
+        presentShapedEditor(core, player, target, mergeNested(values, buildNestedPatch(staged)), back, view, rejected);
 
         return;
       }
 
-      patchForPlayer(core, player, target.scope, target.entityId, buildNestedPatch(patch));
+      patchTarget(core, player, target, buildNestedPatch(patch));
 
       // Saving leaves the screen: a leaf is one section's settings, and there is
       // nothing further to do on it once they are written. Where it goes is where
       // its dismiss goes — the level above.
-      void back?.();
+      return back?.();
     },
     // The modal's dismiss is the way back up the tree, since a modal has no
     // third control to navigate with.
-    ...back === undefined ? {} : { onCancel: (): void => { void back(); } },
-  }), player);
+    onCancel: back,
+  }), player, { location: view.location });
 
   return true;
 }

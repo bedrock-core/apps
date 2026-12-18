@@ -3,7 +3,7 @@
  *
  * `collection.for(target)` already reads, writes, patches and notifies for one target, and its
  * `get` / `subscribe` pair is an observable. A scope adds nothing to that but the dotted tree —
- * `config.server.economy.taxRate` is one node closed over the path `['economy', 'taxRate']` into
+ * `config.world.economy.taxRate` is one node closed over the path `['economy', 'taxRate']` into
  * that document, with the same three verbs. The document is nested exactly as the schema is, so a
  * node's `get` is a walk and its `patch` is db's own deep patch.
  *
@@ -11,8 +11,8 @@
  * node's own slice and compared structurally, so a leaf fires when its value changes and a group
  * when anything under it does — never for a sibling.
  *
- * The server scope is the tree for the world, built once. The entity scopes hand out a tree per
- * target through `for()`, kept by identity so repeated calls do not rebuild it.
+ * The world scope is the tree for the world, built once. The player scope hands out a tree per
+ * player through `for()`, kept by identity so repeated calls do not rebuild it.
  *
  * Dynamic properties cannot be read before the first tick, and config is declared during
  * registration, before it. Until the service opens the {@link Gate} a tree answers with the
@@ -21,9 +21,9 @@
  */
 import { computed, type Unsubscribe } from '@bedrock-core/observable';
 import type { Collection, DeepPartial, Document } from '@bedrock-core/db';
-import type { ChildKeys, FlatSchema, SchemaGroup, SchemaToValue } from '../schema';
-import { childEntries, isEntry } from '../schema';
-import { getIn, sameValue, setIn, wrap, type ConfigDocument } from '../document';
+import type { ValueOfNode, CollectionEntry, CollectionRow, ChildKeys, FlatSchema, SchemaGroup, SchemaToValue } from '../schema';
+import { childEntries, isEntry, isSafeId } from '../schema';
+import { rowValue, getIn, sameValue, setIn, wrap, type ConfigDocument } from '../document';
 
 // ─── Node types ────────────────────────────────────────────────────────────────
 
@@ -40,14 +40,14 @@ export type ChangeListener<V = unknown> = {
 }['bivarianceHack'];
 
 /** Structural shape of a schema leaf — the compile-time mirror of the runtime `isEntry` check. */
-type LeafEntry = { type: 'boolean' | 'number' | 'string' | 'select' | 'multiselect' | 'list' };
+type LeafEntry = { type: 'toggle' | 'slider' | 'text' | 'boolean' | 'number' | 'string' | 'select' | 'multiselect' | 'list' };
 
 /**
  * The value type of **one** schema node. Defers to {@link SchemaToValue} by wrapping the node in
  * a single-key schema, so a leaf narrows exactly as it does inside a group — a select to its
  * options' union, `list` to `string[]` — and a group yields its whole nested shape.
  */
-export type NodeValue<N> = SchemaToValue<{ node: N }>['node'];
+export type NodeValue<N> = ValueOfNode<N>;
 
 /** A leaf node: read, write and watch one entry. */
 export interface ConfigLeafAccessor<N> {
@@ -83,9 +83,10 @@ export type ConfigChildren<S> = { [K in ChildKeys<S>]: ConfigNode<S[K]> };
  * precise as the distinction needs to be.
  */
 export type ConfigNode<N>
-  = N extends LeafEntry ? ConfigLeafAccessor<N>
-    : N extends Record<string, unknown> ? ConfigGroupAccessor<N> & ConfigChildren<N>
-      : never;
+  = N extends CollectionEntry ? { for(id: string): ConfigNode<N['row']> }
+    : N extends LeafEntry ? ConfigLeafAccessor<N>
+      : N extends Record<string, unknown> ? ConfigGroupAccessor<N> & ConfigChildren<N>
+        : never;
 
 /** A whole scope as a tree: the root verbs plus every top-level node. */
 export type ConfigTree<S> = ConfigGroupAccessor<S> & ConfigChildren<S>;
@@ -113,25 +114,31 @@ interface Source {
   readonly defaults: ConfigDocument;
   readonly gate: Gate;
   readonly lifetime: Lifetime;
+  readonly row?: { path: string[]; schema: CollectionRow };
 }
 
 function requireActive(source: Source): void {
   if (source.gate.stopped || source.lifetime.stopped) { throw new Error('config scope is stopped'); }
 }
 
-/** The scope's document as read: the stored overrides over the defaults, or the defaults alone. */
-function effective(source: Source): ConfigDocument {
+/** Read just the selected subtree. IDs stay literal even when they contain dots. */
+function effective(source: Source, path: readonly string[]): unknown {
   requireActive(source);
 
-  if (!source.gate.ready) { return source.defaults; }
+  const doc = source.gate.ready ? source.document.get() ?? source.defaults : source.defaults;
+  const { row } = source;
 
-  return source.document.get() ?? source.defaults;
+  if (!row) { return getIn(doc, path); }
+
+  const value = rowValue(row.schema, getIn(doc, row.path));
+
+  return getIn(value, path.slice(row.path.length));
 }
 
 function watch(source: Source, path: readonly string[], listener: ChangeListener<unknown>): Unsubscribe {
   if (source.gate.stopped || source.lifetime.stopped) { return (): void => {}; }
 
-  const projection = computed(() => getIn(effective(source), path), [source.document], { equals: sameValue });
+  const projection = computed(() => effective(source, path), [source.document], { equals: sameValue });
   const release = projection.subscribe(listener);
   let active = true;
 
@@ -153,7 +160,7 @@ function watch(source: Source, path: readonly string[], listener: ChangeListener
 
 function leaf(source: Source, path: readonly string[]): Record<string, unknown> {
   return {
-    get: (): unknown => getIn(effective(source), path),
+    get: (): unknown => effective(source, path),
     set: (value: unknown): void => { requireActive(source); source.document.patch(wrap(path, value)); },
     subscribe: (listener: ChangeListener<unknown>): Unsubscribe => watch(source, path, listener),
   };
@@ -161,7 +168,7 @@ function leaf(source: Source, path: readonly string[]): Record<string, unknown> 
 
 function group(source: Source, tree: SchemaGroup, path: readonly string[]): Record<string, unknown> {
   const node: Record<string, unknown> = {
-    get: (): unknown => getIn(effective(source), path),
+    get: (): unknown => effective(source, path),
     // Everything the new value omits under this path is gone from the document, so it reads as
     // its default; the schema's `normalize` keeps what is at a default out of the bytes.
     set: (value: unknown): void => { requireActive(source); source.document.set(setIn(source.document.get(), path, value)); },
@@ -170,7 +177,24 @@ function group(source: Source, tree: SchemaGroup, path: readonly string[]): Reco
   };
 
   for (const [key, child] of childEntries(tree)) {
-    node[key] = isEntry(child) ? leaf(source, [...path, key]) : group(source, child, [...path, key]);
+    if (!isEntry(child)) {
+      node[key] = group(source, child, [...path, key]);
+    } else if (child.type === 'collection') {
+      const schema = child.row;
+
+      node[key] = {
+        for(id: string): Record<string, unknown> {
+          if (!isSafeId(id)) { throw new Error('Invalid collection ID'); }
+
+          const row = { path: [...path, key, id], schema };
+          const selected = { ...source, row };
+
+          return isEntry(schema) ? leaf(selected, row.path) : group(selected, schema, row.path);
+        },
+      };
+    } else if (child.type !== 'label') {
+      node[key] = leaf(source, [...path, key]);
+    }
   }
 
   return node;
@@ -190,7 +214,7 @@ function treeFor<S extends Record<string, unknown>>(
 }
 
 /** The scope for a single fixed target — the world. */
-export function serverScope<S extends Record<string, unknown>, Target>(
+export function worldScope<S extends Record<string, unknown>, Target>(
   collection: Collection<ConfigDocument, Target>,
   target: Target,
   tree: SchemaGroup,
@@ -202,7 +226,7 @@ export function serverScope<S extends Record<string, unknown>, Target>(
 }
 
 /**
- * A scope over many targets of one kind — dimensions, players.
+ * A scope holding one document per player.
  *
  * `for()` keeps the tree by the target's own identity: db already routes a document's change
  * events by identity, so this is only to avoid rebuilding the closures on every call.
@@ -276,7 +300,7 @@ export class EntityScope<S extends Record<string, unknown>, Target> {
   }
 }
 
-/** An entity's id, a dimension's id — whatever names the target for the tree cache. */
+/** The target ID identifies a cached accessor tree. */
 function identityOf(target: unknown): string {
   if (typeof target === 'object' && target !== null && 'id' in target) {
     const { id } = target;

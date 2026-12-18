@@ -1,8 +1,10 @@
 import { defineConfig } from 'vitest/config';
+import { clientStateSource } from '@bedrock-core/ui-compiler/source';
 import { desugarJsxConditionals } from '../../test/sugar.ts';
 
 export default defineConfig({
   plugins: [
+    clientStateSource(),
     {
       // The conditional sugar the build applies to every screen module, so a
       // test renders the same tree the compile bakes and the runtime walks.

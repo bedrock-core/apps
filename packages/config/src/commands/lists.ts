@@ -1,16 +1,5 @@
-/**
- * List settings from a command.
- *
- * A list is the one entry type with no native modal control — a form has nothing to draw for it —
- * so chat is the only place it can be edited, and it used to be left out of the command enum
- * entirely for want of a spelling. `set` alone is not that spelling: replacing the whole list to
- * add one entry means retyping everything already in it, and getting one wrong silently drops it.
- * Hence `add` and `remove` beside it. All three end in the same place — a whole array of items,
- * which is one value and is patched exactly like a scalar.
- *
- * Everything here is pure, so a command callback can refuse a bad item immediately — only the
- * write itself has to wait for a tick it is allowed to run in.
- */
+/** List mutations shared by the player and operator commands. */
+import { listIssue, type ListLimits } from '../server/schema';
 import { getNestedValue } from '../config/nested';
 import type { CoreT } from '../i18n';
 import type { EntrySchema } from '../types';
@@ -72,7 +61,7 @@ export function setList(entry: EntrySchema, raw: string, t: CoreT): ListResult {
 
     // `add` refuses a duplicate, so `set` accepting one would make the same list legal or not
     // depending on how it was typed.
-    if (items.includes(item)) { return { ok: false, message: t($ => $.command.list.repeated, { item }) }; }
+    if (entry.unique !== false && items.includes(item)) { return { ok: false, message: t($ => $.command.list.repeated, { item }) }; }
 
     items.push(item);
   }
@@ -81,7 +70,7 @@ export function setList(entry: EntrySchema, raw: string, t: CoreT): ListResult {
     return { ok: false, message: t($ => $.command.list.tooMany, { count: items.length, max: entry.maxItems }) };
   }
 
-  return { ok: true, items };
+  return checked(entry, items, t);
 }
 
 /** `add` — one item appended, refusing a duplicate and refusing to pass `maxItems`. */
@@ -90,13 +79,13 @@ export function addToList(entry: EntrySchema, current: string[], raw: string, t:
 
   // Checked before the cap: on a full list holding the item already, "it is in there" is the
   // answer that tells the player what to do next.
-  if (current.includes(item)) { return { ok: false, message: t($ => $.command.list.duplicate, { item }) }; }
+  if (entry.unique !== false && current.includes(item)) { return { ok: false, message: t($ => $.command.list.duplicate, { item }) }; }
 
   if (entry.maxItems !== undefined && current.length >= entry.maxItems) {
     return { ok: false, message: t($ => $.command.list.full, { max: entry.maxItems }) };
   }
 
-  return { ok: true, items: [...current, item] };
+  return checked(entry, [...current, item], t);
 }
 
 /**
@@ -106,11 +95,20 @@ export function addToList(entry: EntrySchema, current: string[], raw: string, t:
  * reads exactly like a typo that landed, and the list is not shown again afterwards to contradict
  * it.
  */
-export function removeFromList(current: string[], raw: string, t: CoreT): ListResult {
+export function removeFromList(current: string[], raw: string, t: CoreT, entry: ListLimits = {}): ListResult {
   const item = raw.trim();
-  const items = current.filter(candidate => candidate !== item);
+  const at = current.indexOf(item);
+  const items = current.filter((_, index) => index !== at);
 
   if (items.length === current.length) { return { ok: false, message: t($ => $.command.list.absent, { item }) }; }
+
+  return checked(entry, items, t);
+}
+
+function checked(entry: ListLimits, items: string[], t: CoreT): ListResult {
+  const issue = listIssue(entry, items);
+
+  if (issue) { return { ok: false, message: t($ => $.list.errors[issue]) }; }
 
   return { ok: true, items };
 }

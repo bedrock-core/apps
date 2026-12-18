@@ -6,7 +6,7 @@
  * `patch`, synchronously.
  */
 import { isUsable, type Runtime } from '@bedrock-core/server-runtime';
-import { DimensionTypes, world, type Dimension, type Player } from '@minecraft/server';
+import { world, type Player } from '@minecraft/server';
 import { configOf } from '../server';
 import type { EntrySchema, FlatGroupsLike, ConfigScope } from '../types';
 import { isRecord } from './nested';
@@ -22,15 +22,6 @@ export function scopeGroups(core: Runtime, scope: ConfigScope): FlatGroupsLike {
   return configOf(core).local?.groups[scope] ?? {};
 }
 
-/** The dimension `id` names, or undefined when there is none. */
-function dimensionOf(id: string): Dimension | undefined {
-  try {
-    return world.getDimension(id);
-  } catch {
-    return undefined;
-  }
-}
-
 /** The online player `id` names, or undefined when they are not in the world. */
 function playerOf(id: string): Player | undefined {
   const found = world.getAllPlayers().find(candidate => candidate.id === id);
@@ -40,7 +31,7 @@ function playerOf(id: string): Player | undefined {
 
 /**
  * A scope's current values, defaults filled. `{}` when the addon declared no config, and when the
- * dimension or player named is not in the world.
+ * player named is not in the world.
  */
 export function getScopeValues(core: Runtime, scope: ConfigScope, entityId?: string): Record<string, unknown> {
   const local = configOf(core).local;
@@ -50,12 +41,8 @@ export function getScopeValues(core: Runtime, scope: ConfigScope, entityId?: str
     return {};
   }
 
-  if (scope === 'server') {
-    raw = local.server.get();
-  } else if (scope === 'dimension') {
-    const dimension = entityId === undefined ? undefined : dimensionOf(entityId);
-
-    raw = dimension === undefined ? undefined : local.dimension.get(dimension);
+  if (scope === 'world') {
+    raw = local.world.get();
   } else {
     const player = entityId === undefined ? undefined : playerOf(entityId);
 
@@ -74,7 +61,7 @@ export function hasResetValues(schema: Record<string, EntrySchema>, values: Reco
   });
 }
 
-/** Patch a scope with staged values; nothing when the dimension or player named is not in the world. */
+/** Patch a scope with staged values; nothing when the player named is not in the world. */
 export function patchScope(
   core: Runtime,
   scope: ConfigScope,
@@ -87,14 +74,8 @@ export function patchScope(
     return;
   }
 
-  if (scope === 'server') {
-    local.server.patch(patch);
-  } else if (scope === 'dimension') {
-    const dimension = entityId === undefined ? undefined : dimensionOf(entityId);
-
-    if (dimension !== undefined) {
-      local.dimension.patch(dimension, patch);
-    }
+  if (scope === 'world') {
+    local.world.patch(patch);
   } else {
     const player = entityId === undefined ? undefined : playerOf(entityId);
 
@@ -104,12 +85,7 @@ export function patchScope(
   }
 }
 
-/**
- * List the selectable entities for a 'dimension' or 'player' scope. World-global facts,
- * enumerated in this realm.
- */
-export function getRoster(scope: 'dimension' | 'player'): { id: string; name: string }[] {
-  return scope === 'dimension'
-    ? DimensionTypes.getAll().map(d => ({ id: d.typeId, name: d.typeId }))
-    : world.getAllPlayers().map(p => ({ id: p.id, name: p.name }));
+/** Online players available to the configuration editor. */
+export function getRoster(): { id: string; name: string }[] {
+  return world.getAllPlayers().map(p => ({ id: p.id, name: p.name }));
 }

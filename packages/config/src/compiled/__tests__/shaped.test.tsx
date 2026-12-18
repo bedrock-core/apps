@@ -8,7 +8,7 @@ import { configScreens, leafName } from '../shaped';
  * nested under sections.
  */
 const definition = {
-  server: {
+  world: {
     economy: {
       general: {
         currency: { type: 'string', default: 'coin', label: 'Currency' },
@@ -33,19 +33,19 @@ describe('screens shaped from a schema', () => {
   it('emits one per section that holds settings, per scope', () => {
     expect(Object.keys(screens).sort()).toEqual([
       leafName('player', ''),
-      leafName('server', 'economy.general'),
-      leafName('server', 'economy.shop'),
+      leafName('world', 'economy.general'),
+      leafName('world', 'economy.shop'),
     ].sort());
   });
 
   it('names a section by its path, so two scopes never collide', () => {
-    expect(leafName('server', 'economy.shop')).toBe('config_server_economy_shop');
+    expect(leafName('world', 'economy.shop')).toBe('config_world_economy_shop');
     expect(leafName('player', '')).toBe('config_player');
   });
 
   it('leaves a section that only holds sub-sections to the navigation screens', () => {
-    // `server` itself holds nothing but `economy`, so nothing is baked for it.
-    expect(screens[leafName('server', '')]).toBeUndefined();
+    // `world` itself holds nothing but `economy`, so nothing is baked for it.
+    expect(screens[leafName('world', '')]).toBeUndefined();
   });
 
   it('is a component per section, whatever the section holds', () => {

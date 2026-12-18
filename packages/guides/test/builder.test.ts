@@ -61,7 +61,11 @@ test('builds localized guide navigation and keeps its sources private', async (t
     const row = screen.list_1_row;
     type Control = { layer?: number; controls: Record<string, Control>[] };
     const children = (node: Control) => node.controls.map(control => Object.values(control)[0]);
-    const [button, content] = children(children(children(row)[0])[0]);
+    const [selection, button, content] = children(children(children(row)[0])[0]);
+
+    assert.match(JSON.stringify(selection), /background_selected/);
+    assert.ok(JSON.stringify(selection).includes("('%.9s' * #form_button_text) = '§r§0§r'"));
+    assert.ok((selection.layer ?? 0) <= (button.layer ?? 0));
 
     assert.ok((content.layer ?? 0) > (button.layer ?? 0) + 1);
     assert.match(JSON.stringify(content), /"type":"label"/);

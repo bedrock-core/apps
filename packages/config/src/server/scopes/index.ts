@@ -1,4 +1,4 @@
-export { EntityScope, serverScope } from './scope';
+export { EntityScope, worldScope } from './scope';
 export type {
   ChangeListener,
   ConfigChildren,

@@ -10,7 +10,7 @@
  *
  * const { config } = core.register({ manifest, config: registerConfig(definition) });
  *
- * config.server.taxRate.get();
+ * config.world.taxRate.get();
  * ```
  *
  * The map:
@@ -48,6 +48,8 @@ export type {
 export type { ConfigDocument } from './document';
 
 export type {
+  ToggleEntry, SliderEntry, TextEntry, LabelEntry, NamedOption, OptionSource, Choice,
+  ListLimits, CollectionEntry, CollectionRow, FieldEntry,
   BooleanEntry,
   ConfigDefinition,
   ConfigEntry,
