@@ -1,5 +1,17 @@
 # @bedrock-core/config
 
+## 0.6.0
+
+### Minor Changes
+
+- [`f6869a4`](https://github.com/bedrock-core/apps/commit/f6869a4dd70bb5cdf65ee08c58aef38a87a4a1d0) Thanks [@drav0011](https://github.com/drav0011)! - Declare shared settings under `world` and personal preferences under `player`. Give each collection ID a single field or a group of settings with `row`. Use the `dimensions` source for per-dimension rules.
+  
+  Combine settings, lists and child sections in the same menu. Declare toggles, sliders, text, read-only labels and named choices. Populate choices and collections from runtime sources. Edit and reorder lists with validation and optional suggestions.
+
+- [`f4315b5`](https://github.com/bedrock-core/apps/commit/f4315b5aee6fa45706eff51ab5240ba2a833f8be) Thanks [@drav0011](https://github.com/drav0011)! - Open Config directly from its command or `config.open(player)`. Back returns to the caller when present and closes the screen at the root. `registerConfig` accepts `commands` as its command registration option.
+  
+  Use `config()` from `@bedrock-core/config/builder` before `ui()` to generate screens from a behavior script’s `registerConfig()` call. Switch between registered addons from the scope picker. The sidebar highlights the active addon. Config remembers each player’s window size across addons. Each menu opens as a separate screen. Back returns to the parent section or roster, and the editor header identifies the selected player.
+
 ## 0.5.2
 
 ### Patch Changes
