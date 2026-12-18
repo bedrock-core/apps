@@ -2,7 +2,37 @@ import assert from 'node:assert/strict';
 import { cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { assembleLocale, buildManifest, compileGuidePage } from '../src/builder/build.ts';
+import { navigationModule } from '../src/builder/screens.ts';
 import { run, setup } from './fixtures.ts';
+
+test('builds a separate sidebar and page chain for each guide edition', () => {
+  const report = { error: assert.fail, warn: assert.fail };
+  const categories = new Map();
+  const prefix = 'test.guides';
+  const pages = new Map(['intro', 'recipes', 'trades'].map((pageId, i) => {
+    const options = i ? 'editions: [' + pageId + ', both]' : 'home: true';
+    const source = ['---', 'title: ' + pageId, 'sidebar_position: ' + i, options, '---', pageId].join('\n');
+
+    return [pageId, compileGuidePage({ pageId, prefix, source, maxCodeLineBytes: 60 })];
+  }));
+  const build = assembleLocale(pages, categories, prefix, report);
+  const manifest = buildManifest({ build, categories, prefix, ns: 'test', defaultLocale: 'en_US', locales: ['en_US'], report });
+  const code = navigationModule(manifest, 'test');
+
+  assert.deepEqual(Object.keys(manifest.pages), ['intro']);
+  assert.equal(manifest.pages.intro.next, undefined);
+  const { both, trades, recipes } = manifest.editions!;
+
+  assert.deepEqual(Object.keys(recipes.pages), ['intro', 'recipes']);
+  assert.equal(trades.pages.intro.next, 'trades');
+  assert.equal(trades.pages.trades.prev, 'intro');
+  assert.deepEqual(trades.tree.map(node => node.t === 'page' && node.id), ['intro', 'trades']);
+  assert.equal(both.pages.recipes.next, 'trades');
+  assert.equal(both.screens?.trades, 'edition_both_guide_trades');
+  assert.ok(code.includes('edition_trades_guideback_page_trades'));
+  assert.ok(!code.includes('edition_recipes_guide_trades'));
+});
 
 test('builds localized guide navigation and keeps its sources private', async (t) => {
   const root = await setup(t, 'guides');

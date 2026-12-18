@@ -139,7 +139,7 @@ export function assembleLocale(
  * @param input Current locale build, categories, namespace, locale names and diagnostic sink.
  * @returns Guide runtime manifest with its sidebar, access gates and locale metadata.
  */
-export function buildManifest({ build, categories, prefix, ns, defaultLocale, locales, report }: {
+export function buildManifest(input: {
   build: LocaleBuild;
   categories: Map<string, Record<string, unknown>>;
   prefix: string;
@@ -148,6 +148,47 @@ export function buildManifest({ build, categories, prefix, ns, defaultLocale, lo
   locales: string[];
   report: Report;
 }): GuideManifest<CompiledBlock> {
+  const { build, report } = input;
+  const editions = new Set<string>();
+  const membership = new Map<string, Set<string>>();
+
+  for (const [id, page] of build.pages) {
+    const names = page.frontmatter.editions;
+
+    if (names === undefined) { continue; }
+
+    if (!Array.isArray(names) || !names.length || !names.every(name => typeof name === 'string' && /^[a-z][a-z0-9_]*$/.test(name))) {
+      report.error(id, 'editions must be a non-empty list of lowercase identifiers');
+      continue;
+    }
+
+    membership.set(id, new Set(names));
+
+    for (const name of names) { editions.add(name); }
+  }
+
+  if (!editions.size) { return buildEdition(input); }
+
+  function select(edition?: string): GuideManifest<CompiledBlock> {
+    const pages = new Map([...build.pages].filter(([id]) => !membership.has(id) || (edition && membership.get(id)?.has(edition))));
+
+    if (!pages.size) { report.error('editions', 'The guide needs at least one shared page'); }
+
+    const manifest = buildEdition({ ...input, build: { ...build, pages, pageIds: new Set(pages.keys()) } });
+
+    if (edition) { manifest.edition = edition; }
+
+    return manifest;
+  }
+
+  const manifest = select();
+
+  manifest.editions = Object.fromEntries([...editions].sort().map(name => [name, select(name)]));
+
+  return manifest;
+}
+
+function buildEdition({ build, categories, prefix, ns, defaultLocale, locales, report }: Parameters<typeof buildManifest>[0]): GuideManifest<CompiledBlock> {
   const access = createAccessResolver({ categories, warn: message => report.warn('access', message) });
   const { tree, order, publicOrder } = buildSidebar({
     pages: build.pages, categories, prefix,

@@ -8,7 +8,7 @@
  * A guide with anything gated is compiled twice. The ordinary names are what every player is
  * shown, with the gated pages left out, so an entry that fails to tell an operator apart shows
  * less rather than more. The operators' set sits under a prefix of its own, which no page id can
- * fold to: every ordinary name starts `guide_`.
+ * fold to: each edition keeps player and operator names separate.
  */
 import type { GuideAudience, PageId } from './types';
 
@@ -33,24 +33,28 @@ function pageName(page: PageId): string {
   return page.toLowerCase().replace(/[^a-z0-9_]/g, '_');
 }
 
-export function guideRouteName(audience: GuideAudience, back: boolean, page?: PageId): string {
+function editionPrefix(edition?: string): string {
+  return edition ? 'edition_' + edition + '_' : '';
+}
+
+export function guideRouteName(audience: GuideAudience, back: boolean, page?: PageId, edition?: string): string {
   if (back) {
     const prefix = audience === 'op' ? 'guideopback_' : 'guideback_';
 
-    return prefix + (page === undefined ? 'index' : 'page_' + pageName(page));
+    return editionPrefix(edition) + prefix + (page === undefined ? 'index' : 'page_' + pageName(page));
   }
 
-  return PREFIX[audience] + (page === undefined ? 'index' : pageName(page));
+  return editionPrefix(edition) + PREFIX[audience] + (page === undefined ? 'index' : pageName(page));
 }
 
 /** The names `audience`'s screens are compiled under. */
-export function guideScreenNames(audience: GuideAudience): GuideScreenNames {
-  const prefix = PREFIX[audience];
+export function guideScreenNames(audience: GuideAudience, edition?: string): GuideScreenNames {
+  const prefix = editionPrefix(edition) + PREFIX[audience];
 
   return {
     home: `${prefix}home`,
     homeBack: `${prefix}home_back`,
-    index: guideRouteName(audience, false),
-    page: (pageId: PageId): string => guideRouteName(audience, false, pageId),
+    index: guideRouteName(audience, false, undefined, edition),
+    page: (pageId: PageId): string => guideRouteName(audience, false, pageId, edition),
   };
 }

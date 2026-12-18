@@ -48,7 +48,8 @@ const manifest: GuideManifest = {
   },
 };
 
-function install(owner: string, addons: { id: string; manifest: { namespace: string; header: { name: string } } }[] = []): ScreenOpener {
+function install(owner: string, addons: { id: string; manifest: { namespace: string; header: { name: string } } }[] = [],
+  edition?: (player: Player) => string | undefined): ScreenOpener {
   const scheduled: (() => void)[] = [];
 
   vi.spyOn(system, 'run').mockImplementation((callback) => {
@@ -56,7 +57,7 @@ function install(owner: string, addons: { id: string; manifest: { namespace: str
 
     return 0;
   });
-  installDeclaration({ id: owner, registry: { all: () => addons }, registered: true, provideService: vi.fn() } as unknown as Runtime, registerGuides({ commands: false }), cleanups);
+  installDeclaration({ id: owner, registry: { all: () => addons }, registered: true, provideService: vi.fn() } as unknown as Runtime, registerGuides({ commands: false, edition }), cleanups);
   scheduled.forEach(callback => callback());
 
   expect(host.register).toHaveBeenCalledWith({
@@ -357,6 +358,29 @@ describe('guide runtime entry', () => {
     stopInstallations(cleanups);
     stopInstallations(cleanups);
     expect(release).toHaveBeenCalledTimes(1);
+  });
+
+  it('selects optional pages at open time and falls back to the shared entry', async () => {
+    const shared = guideNavigationScreen(manifest, { back: true });
+    const tricks = { ...manifest, edition: 'tricks' };
+    const custom = guideNavigationScreen(tricks, { back: true });
+    const resized = 'guide_set:edition_tricks_guideback_page_first';
+
+    register('guide_set:guide_home', guideNavigationScreen(manifest));
+    register('guide_set:guide_home_back', shared);
+    register('guide_set:edition_tricks_guide_home_back', custom);
+    register(resized, guideNavigationScreen(tricks, { back: true, entry: { page: 'first' } }));
+    const edition = vi.fn().mockReturnValueOnce('tricks').mockReturnValueOnce('missing');
+    const open = install('guide_set', [], edition);
+
+    expect(edition).not.toHaveBeenCalled();
+    expect(open(player, options)).toBe(true);
+    expect(edition).toHaveBeenCalledWith(player);
+    expect(host.renderDestination).toHaveBeenLastCalledWith(custom, player, options.location, { debug: true });
+    await guideWindow('guide_set', () => true).resize(player, { audience: 'player', back: true, page: 'first', edition: 'tricks' }, false);
+    expect(host.renderDestination).toHaveBeenLastCalledWith(expect.any(Function), player, { key: resized });
+    expect(open(player, options)).toBe(true);
+    expect(host.renderDestination).toHaveBeenLastCalledWith(shared, player, options.location, { debug: true });
   });
 
   it('renders a resident component under its logical guide location', () => {

@@ -5,6 +5,7 @@ import type { GuideAudience, PageId } from '../types';
 
 export interface GuideLocation {
   audience: GuideAudience;
+  edition?: string;
   back: boolean;
   page?: PageId;
 }

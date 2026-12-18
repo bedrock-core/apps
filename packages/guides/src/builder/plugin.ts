@@ -134,7 +134,8 @@ async function compile(context: FileContext, directory: string, settings: Guides
 
   if (errors.length) { throw new Error('Guides compilation failed:\n' + errors.join('\n')); }
 
-  inlineLinkedText(manifest.pages, language, links, defaultLocale);
+  // All editions reference the same compiled blocks. Rewrite each source page just once.
+  inlineLinkedText(Object.fromEntries([...primary.pages].map(([id, page]) => [id, page.blocks])), language, links, defaultLocale);
 
   return { manifest, tables: Object.fromEntries([...language].map(([locale, entries]) => [locale, Object.fromEntries(entries)])) };
 }

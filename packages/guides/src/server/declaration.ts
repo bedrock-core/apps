@@ -19,6 +19,8 @@ export const GUIDE_APP = 'guide';
 export interface GuidesOptions {
   /** Register the namespaced guide command. The accessor remains available when false. */
   commands?: boolean;
+  /** Choose a compiled set of optional pages when the player opens the guide. */
+  edition?: (player: Player) => string | undefined;
 }
 
 /** Installs compiled guide discovery, navigation and the optional command. */
@@ -105,7 +107,7 @@ export function registerGuides(options: GuidesOptions = {}): GuidesDeclaration {
 
         release = realm.register({ key: `${core.id}:${GUIDE_APP}`, kind: 'custom', parameters }, (player, hostOptions) => {
           const backAvailable = hasBackDestination(player);
-          const key = guideKeyFor(core, core.id, { back: backAvailable, player });
+          const key = guideKeyFor(core, core.id, { back: backAvailable, player, edition: options.edition?.(player) });
 
           if (key === undefined) { return false; }
 

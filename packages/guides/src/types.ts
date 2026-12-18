@@ -90,6 +90,10 @@ export interface GuideManifest<Block = GuideBlock> {
   locales: string[];
   tree: GuideTreeNode[];
   pages: Record<PageId, GuidePageData<Block>>;
+  /** Named sets of optional pages. The default guide includes only shared pages. */
+  editions?: Record<string, GuideManifest<Block>>;
+  /** The current edition for navigation and resize. */
+  edition?: string;
 
   /**
    * Whether anything in this guide is gated. A guide with nothing gated compiles exactly as it

@@ -34,15 +34,15 @@ export function savedWindow(screen: FunctionComponent, player: Player, slide?: G
 
 export function guideWindow(namespace: string, active: () => boolean): Pick<GuideSidebarSource, 'resize'> {
   return {
-    async resize(player, { audience, back, page }, compact): Promise<void> {
+    async resize(player, { audience, back, page, edition }, compact): Promise<void> {
       saveSize(player, compact);
 
       if (!await waitForTransition(player) || !active()) { return; }
 
-      const ordinary = guideScreenNames('player');
+      const ordinary = guideScreenNames('player', edition);
       const name = audience === 'op' && !isOperator(player)
         ? back ? ordinary.homeBack : ordinary.home
-        : guideRouteName(audience, back, page);
+        : guideRouteName(audience, back, page, edition);
       const key = namespace + ':' + name;
       const screen = screenForKey(key);
 

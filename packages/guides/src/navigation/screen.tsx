@@ -83,7 +83,7 @@ export function guideNavigationScreen(manifest: GuideManifest, options: GuideNav
     };
   }
 
-  const stack = createStackNavigator({ id: `guide:${manifest.ns}:${audience}`, initialRouteName,
+  const stack = createStackNavigator({ id: `guide:${manifest.ns}:${audience}${manifest.edition ? ':' + manifest.edition : ''}`, initialRouteName,
     screenOptions: { headerShown: false }, screens });
   const clientNavigation = { lazyPages: true, history: 'recent', maxStates: 512, fallback: 'error' } as const;
   const Navigation = createStaticNavigation(stack, {
@@ -115,7 +115,7 @@ export function guideNavigationScreen(manifest: GuideManifest, options: GuideNav
         <Panel width={options.width ?? '100%'} height={options.height ?? '100%'} padding={borderWidth} background={'textures/ui/guides/frame'}>
           <Panel width={'100%'} height={'100%'}>
             <TreeBoundary transform={([tree]) => attachResize(tree, compact, ({ player }, page) =>
-              source?.resize(player, { audience, back: options.back === true, page }, !compact))}
+              source?.resize(player, { audience, back: options.back === true, page, edition: manifest.edition }, !compact))}
             >
               <Navigation onRouteChange={route => setExpanded(isExpanded(route))} />
             </TreeBoundary>

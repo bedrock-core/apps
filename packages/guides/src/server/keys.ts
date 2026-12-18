@@ -17,6 +17,8 @@ export interface GuideEntryOptions {
   back?: boolean;
   /** Whether the reader is a world operator, and so may walk the operators' set. */
   operator?: boolean;
+  /** Named page set. Unavailable editions fall back to the shared guide. */
+  edition?: string;
 }
 
 /**
@@ -45,7 +47,10 @@ export function guideEntry(
   const entry = ({ home, homeBack }: GuideScreenNames): string | undefined =>
     (options.back === true ? find(homeBack) : undefined) ?? find(home);
 
-  return (options.operator === true ? entry(guideScreenNames('op')) : undefined) ?? entry(guideScreenNames('player'));
+  const select = (edition?: string): string | undefined =>
+    (options.operator === true ? entry(guideScreenNames('op', edition)) : undefined) ?? entry(guideScreenNames('player', edition));
+
+  return (options.edition ? select(options.edition) : undefined) ?? select();
 }
 
 /**
@@ -54,12 +59,12 @@ export function guideEntry(
  * Given the `player` it is for, the key of the set that player may read; without one, the set
  * every player reads, which is enough to tell whether the addon has a guide at all.
  */
-export function guideKeyFor(core: Runtime, addonId: string, options: { back?: boolean; player?: Player } = {}): string | undefined {
+export function guideKeyFor(core: Runtime, addonId: string, options: { back?: boolean; player?: Player; edition?: string } = {}): string | undefined {
   const { screens } = navigation(core);
 
   return guideEntry(
     name => screens.find(addonId, name)?.key,
     key => screenForKey(key) !== undefined || screens.reference(key) !== undefined,
-    { back: options.back === true, operator: options.player !== undefined && isOperator(options.player) },
+    { edition: options.edition, back: options.back === true, operator: options.player !== undefined && isOperator(options.player) },
   );
 }
