@@ -1,5 +1,11 @@
 # @bedrock-core/config
 
+## 0.6.1
+
+### Patch Changes
+
+- [`f49d92b`](https://github.com/bedrock-core/apps/commit/f49d92be888b95422f38cd282b10917fcd972112) Thanks [@drav0011](https://github.com/drav0011)! - Evaluate default-exported Config declarations to compile screens from computed JSON schemas, including typed translation keys.
+
 ## 0.6.0
 
 ### Minor Changes
