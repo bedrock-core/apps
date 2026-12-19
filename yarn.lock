@@ -150,7 +150,7 @@ __metadata:
     "@minecraft/server-ui": "npm:*"
     "@minecraft/vanilla-data": "npm:*"
     eslint: "npm:*"
-    typescript: "npm:*"
+    typescript: "npm:^6.0.3"
     vitest: "npm:*"
   peerDependencies:
     "@bedrock-core/builder": ^1.0.0-beta.2

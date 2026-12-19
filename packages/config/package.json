@@ -83,7 +83,6 @@
 		"@minecraft/server-ui": "*",
 		"@minecraft/vanilla-data": "*",
 		"eslint": "*",
-		"typescript": "*",
 		"vitest": "*"
 	},
 	"peerDependencies": {
@@ -125,6 +124,7 @@
 		}
 	},
 	"dependencies": {
-		"@bedrock-core/db": "^0.3.0"
+		"@bedrock-core/db": "^0.3.0",
+		"typescript": "^6.0.3"
 	}
 }

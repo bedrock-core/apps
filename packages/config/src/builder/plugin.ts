@@ -1,5 +1,5 @@
-import { readFile } from 'node:fs/promises';
-import type { Artifact, BuildHooks, BuildPlugin, PackInfo, TransformHandler } from '@bedrock-core/builder';
+import type { Artifact, BuildHooks, BuildPlugin, FileContext, PackInfo, TransformHandler } from '@bedrock-core/builder';
+import type { ConfigCall } from './definition.ts';
 
 type JsonValue = Extract<Artifact, { kind: 'intermediate' }>['value'];
 
@@ -41,6 +41,35 @@ function jsonDefinition(value: unknown, source: string): JsonValue {
   return json(value, 'definition');
 }
 
+async function readDefinition(context: FileContext, owner: PackInfo, call: ConfigCall): Promise<JsonValue> {
+  const source = call.file.path + ':' + call.line + ':' + call.column;
+
+  if (call.evaluateArgument) {
+    // Literal settings need neither a TypeScript program nor module execution.
+    const literal = await call.evaluateArgument(0).catch((error: unknown) => {
+      // A detached initializer would silently lose writes made after its declaration.
+      if (error instanceof Error && error.message.includes('mutated data is not static')) { throw error; }
+
+      return undefined;
+    });
+
+    if (literal !== undefined) { return jsonDefinition(literal, source); }
+  }
+
+  const { computedDefinition } = await import('./definition.ts');
+  let value: unknown;
+
+  try {
+    value = await computedDefinition(context, owner, call);
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+
+    throw new Error(source + ' could not evaluate the Config definition: ' + detail, { cause: error });
+  }
+
+  return jsonDefinition(value, source);
+}
+
 /** Discover the UI declaration in its owning script graph and shape the linked resource pack. */
 export function config(): BuildPlugin {
   return {
@@ -67,19 +96,20 @@ export function config(): BuildPlugin {
             const declarations = [];
 
             for (const owner of owners) {
-              const calls = await this.findCalls({ pack: owner, from: '@bedrock-core/config', imported: 'registerConfig' });
+              const selected = target(owner);
+
+              if (selected && selected.id !== resource.id) { continue; }
+
+              const direct = await this.findCalls({ pack: owner, from: '@bedrock-core/config', imported: 'registerConfig' });
+              const calls = direct.length ? direct : (await import('./definition.ts')).indirectCalls(owner);
 
               if (!calls.length) { continue; }
-
-              const selected = target(owner);
 
               if (!selected) {
                 throw new Error('Config screens for ' + owner.id + ' need one linked resource pack. For multiple links, match the behavior pack namespace.');
               }
 
-              if (selected.id === resource.id) {
-                for (const call of calls) { declarations.push({ call, owner }); }
-              }
+              for (const call of calls) { declarations.push({ call, owner }); }
             }
 
             if (!declarations.length) { return; }
@@ -91,39 +121,7 @@ export function config(): BuildPlugin {
             }
 
             const [{ owner, call }] = declarations;
-            const source = call.file.path + ':' + call.line + ':' + call.column;
-            const authored = await readFile(call.file.absolutePath, 'utf8');
-            const module = api.javascript.parseSync(call.file.absolutePath, authored).program;
-            const declaration = module.body.find((statement) => {
-              if (statement.type !== 'ExportDefaultDeclaration' || statement.declaration.type !== 'CallExpression') { return false; }
-
-              const lines = authored.slice(0, statement.declaration.start).split('\n');
-
-              return lines.length === call.line && lines[lines.length - 1].length + 1 === call.column;
-            });
-            let definition: JsonValue;
-
-            if (declaration) {
-              const { value } = await this.evaluateModule(call.file, { pack: owner, minecraft: true });
-
-              if (!value || typeof value !== 'object' || !('app' in value) || value.app !== 'config' || !('definition' in value)) {
-                throw new Error(source + ' must export a Config declaration.');
-              }
-
-              definition = jsonDefinition(value.definition, source);
-            } else {
-              // Existing inline registrations with literal schemas need no module execution.
-              try {
-                definition = await call.evaluateArgument(0);
-              } catch (error) {
-                throw new Error(source + ' could not read the Config definition. Export registerConfig(...) as the default of a declaration module for computed schemas.', { cause: error });
-              }
-
-              if (definition === null || typeof definition !== 'object' || Array.isArray(definition)) {
-                throw new Error(source + ' requires a static config definition object.');
-              }
-            }
-
+            const definition = await readDefinition(this, owner, call);
             const registration = 'virtual:config/registration/' + resource.id;
 
             registrations.set(owner.id, { file: call.file.absolutePath.replaceAll('\\', '/'), module: registration });

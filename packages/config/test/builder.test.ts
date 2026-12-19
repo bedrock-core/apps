@@ -97,7 +97,16 @@ test('shapes only the matching resource pack and registers the screens in the ca
     await assert.rejects(read('shared/ui/_ui_defs.json'), { code: 'ENOENT' });
   }
 
-  await save('BP/scripts/main.ts', "import { registerConfig } from '@bedrock-core/config/server'; export const config = registerConfig({});");
+  await save('BP/scripts/unreachable.ts', `
+    import { registerConfig } from '@bedrock-core/config';
+    export type Settings = object;
+    export const ignored = registerConfig({});
+  `);
+  await save('BP/scripts/main.ts', `
+    import type { Settings } from './unreachable';
+    import { registerConfig } from '@bedrock-core/config/server';
+    export const config = registerConfig({} as Settings);
+  `);
   const server = run(root, 'build');
 
   assert.equal(server.status, 0, server.stderr);
@@ -118,7 +127,7 @@ test('rejects duplicate declarations, ambiguous resource links and invalid schem
   const invalid = run(root, 'build');
 
   assert.notEqual(invalid.status, 0);
-  assert.match(invalid.stderr, /scripts\/main.ts:1:\d+ requires a static config definition object/);
+  assert.match(invalid.stderr, /scripts\/main.ts:1:\d+ requires a config definition object/);
 
   const bp = JSON.parse(await readFile(join(root, 'packs/BP/manifest.json'), 'utf8'));
 
@@ -131,9 +140,7 @@ test('rejects duplicate declarations, ambiguous resource links and invalid schem
   assert.match(ambiguous.stderr, /match the behavior pack namespace/);
 });
 
-test('evaluates an exported Config declaration with computed settings and typed translation selectors', async (t) => {
-  const { root, save, read } = await project(t);
-
+async function translations(root: string, save: (path: string, text: string) => Promise<void>) {
   await mkdir(join(root, 'packs/RP/texts'), { recursive: true });
   await save('RP/texts/index.ts', `
     import { createI18n } from '@bedrock-core/i18n';
@@ -143,6 +150,12 @@ test('evaluates an exported Config declaration with computed settings and typed 
   `);
   await save('RP/texts/en_US.ts', "export default { config: { enabled: 'Enabled' } } as const;");
   await save('RP/texts/es_ES.ts', "export default { config: { enabled: 'Activado' } } as const;");
+}
+
+test('evaluates an exported Config declaration with computed settings and typed translation selectors', async (t) => {
+  const { root, save, read } = await project(t);
+
+  await translations(root, save);
   await save('BP/scripts/main.ts', `
     import config from './config';
     export { config };
@@ -187,4 +200,117 @@ test('evaluates an exported Config declaration with computed settings and typed 
 
   assert.notEqual(invalid.status, 0);
   assert.match(invalid.stderr, /non-JSON config value at definition\.world\.creative\.enabled\.label/);
+});
+
+test('reads nested registrations through imported settings without starting gameplay', async (t) => {
+  const { root, save, read } = await project(t);
+
+  await translations(root, save);
+  await save('BP/scripts/main.ts', "import { init } from './registration'; init();");
+  await save('BP/scripts/start.ts', "throw new Error('gameplay import ran'); export const start = () => {};");
+  await save('BP/scripts/registration.ts', `
+    import { registerConfig as install } from '@bedrock-core/config';
+    import { schema as settings } from './barrel';
+    import { start } from './start';
+    const unrelated = start();
+    function fail() { throw new Error('gameplay startup ran'); }
+    const core = { register: fail };
+    export function init() {
+      const options = fail();
+      return core.register({ config: install(settings, options), unrelated });
+    }
+    throw new Error('registration module ran');
+  `);
+  await save('BP/scripts/barrel.ts', "export { default as schema } from './settings';");
+  const schema = (key: string) => `
+    import { i18n } from '../../RP/texts';
+    export default { world: { ${key}: {
+      enabled: { type: 'boolean', default: true, label: i18n.key($ => $.config.enabled) },
+    } } } as const;
+  `;
+
+  for (const section of ['access', 'contents']) {
+    await save('BP/scripts/settings.ts', schema(section));
+    const build = run(root, 'build');
+
+    assert.equal(build.status, 0, build.stderr);
+    const defs = await read('resources/ui/_ui_defs.json');
+    const script = await read('gameplay/scripts/main.js');
+
+    assert.ok(defs.includes('config_world_' + section + '.json'));
+    assert.equal(defs.includes('config_world_access.json'), section === 'access');
+    assert.ok(script.includes('apps_standalone_fixture:config_world_' + section));
+    assert.ok(script.includes('apps_standalone_fixture.config.enabled'));
+    assert.ok(script.includes('gameplay startup ran'));
+  }
+});
+
+test('evaluates inline schemas using the lexical scope of a namespace call', async (t) => {
+  const { root, save, read } = await project(t);
+
+  await translations(root, save);
+  await save('BP/scripts/main.ts', `
+    import * as settings from '@bedrock-core/config';
+    import { i18n } from '../../RP/texts';
+    const section = 'outside';
+    function fail() { throw new Error('unrelated initializer ran'); }
+    const label = fail();
+    const make = () => ({ type: 'boolean', label: i18n.key($ => $.config.enabled), default: true });
+    export const start = () => {
+      const unused = fail(), section = 'Player'.toLowerCase();
+      const entry = make();
+      return settings.registerConfig({ world: { [section]: { enabled: entry } } }, fail());
+    };
+    throw new Error('entry point ran');
+  `);
+  const result = run(root, 'build');
+
+  assert.equal(result.status, 0, result.stderr);
+  const defs = await read('resources/ui/_ui_defs.json');
+
+  assert.ok(defs.includes('config_world_player.json'));
+  assert.ok(!defs.includes('config_world_outside.json'));
+});
+
+test('resolves re-exported registration functions and schemas outside the behavior pack', async (t) => {
+  const { root, save, read } = await project(t);
+
+  await save('BP/scripts/main.ts', "export { config } from '../../features';");
+  await save('api.ts', "export { registerConfig as configure } from '@bedrock-core/config';");
+  await save('features.ts', `
+    import { configure as install } from './api';
+    import { section } from './settings';
+    const declareSettings = install;
+    export const config = declareSettings({ world: { [section]: {
+      enabled: { type: 'boolean', label: 'Enabled', default: true },
+    } } });
+    throw new Error('shared registration code ran');
+  `);
+  await save('settings.ts', "export const section = 'Shared'.toLowerCase();");
+  const result = run(root, 'build');
+
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok((await read('resources/ui/_ui_defs.json')).includes('config_world_shared.json'));
+  assert.ok((await read('gameplay/scripts/main.js')).includes('apps_standalone_fixture:config_world_shared'));
+});
+
+test('rejects runtime-dependent computed schemas at the call site', async (t) => {
+  const { root, save } = await project(t);
+
+  await save('BP/scripts/main.ts', `import { registerConfig } from '@bedrock-core/config';
+    const settings = { world: {} };
+    export function init(settings: object) { return registerConfig(settings); }`);
+  const result = run(root, 'build');
+
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /scripts\/main.ts:3:\d+.*runtime parameter settings/);
+
+  await save('BP/scripts/main.ts', `import { registerConfig } from '@bedrock-core/config';
+    const settings = { world: {} };
+    settings.world = { section: {} };
+    registerConfig(settings);`);
+  const changed = run(root, 'build');
+
+  assert.notEqual(changed.status, 0);
+  assert.match(changed.stderr, /mutated data is not static/);
 });
