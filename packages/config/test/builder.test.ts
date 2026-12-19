@@ -130,3 +130,61 @@ test('rejects duplicate declarations, ambiguous resource links and invalid schem
   assert.notEqual(ambiguous.status, 0);
   assert.match(ambiguous.stderr, /match the behavior pack namespace/);
 });
+
+test('evaluates an exported Config declaration with computed settings and typed translation selectors', async (t) => {
+  const { root, save, read } = await project(t);
+
+  await mkdir(join(root, 'packs/RP/texts'), { recursive: true });
+  await save('RP/texts/index.ts', `
+    import { createI18n } from '@bedrock-core/i18n';
+    import en_US from './en_US';
+    import es_ES from './es_ES';
+    export const i18n = createI18n({ en_US, es_ES });
+  `);
+  await save('RP/texts/en_US.ts', "export default { config: { enabled: 'Enabled' } } as const;");
+  await save('RP/texts/es_ES.ts', "export default { config: { enabled: 'Activado' } } as const;");
+  await save('BP/scripts/main.ts', `
+    import config from './config';
+    export { config };
+    throw new Error('behavior scripts must not execute to read the definition');
+  `);
+  await save('BP/scripts/config.ts', `
+    import { registerConfig } from '@bedrock-core/config';
+    import { GameMode } from '@minecraft/server';
+    import { i18n } from '../../RP/texts';
+    function settings() {
+      return { world: { [GameMode.Creative.toLowerCase()]: {
+        enabled: { type: 'boolean', default: true, label: i18n.key($ => $.config.enabled) },
+      } } } as const;
+    }
+    export default registerConfig(settings(), { commands: false });
+  `);
+
+  const build = run(root, 'build');
+
+  assert.equal(build.status, 0, build.stderr);
+  const defs = await read('resources/ui/_ui_defs.json');
+
+  assert.ok(defs.includes('config_world_creative.json'));
+  assert.match(await read('resources/texts/en_US.lang'), /apps_standalone_fixture\.config\.enabled=Enabled/);
+  assert.match(await read('resources/texts/es_ES.lang'), /apps_standalone_fixture\.config\.enabled=Activado/);
+  assert.match(await read('gameplay/scripts/main.js'), /apps_standalone_fixture\.config\.enabled/);
+
+  const declaration = join(root, 'packs/BP/scripts/config.ts');
+  const code = await readFile(declaration, 'utf8');
+
+  await writeFile(declaration, code.replace('GameMode.Creative', 'GameMode.Survival'));
+  const rebuilt = run(root, 'build');
+
+  assert.equal(rebuilt.status, 0, rebuilt.stderr);
+  const newDefs = await read('resources/ui/_ui_defs.json');
+
+  assert.ok(newDefs.includes('config_world_survival.json'));
+  assert.ok(!newDefs.includes('config_world_creative.json'));
+
+  await writeFile(declaration, code.replace('label: i18n.key($ => $.config.enabled)', 'label: () => "Invalid"'));
+  const invalid = run(root, 'build');
+
+  assert.notEqual(invalid.status, 0);
+  assert.match(invalid.stderr, /non-JSON config value at definition\.world\.creative\.enabled\.label/);
+});

@@ -1,4 +1,45 @@
+import { readFile } from 'node:fs/promises';
 import type { Artifact, BuildHooks, BuildPlugin, PackInfo, TransformHandler } from '@bedrock-core/builder';
+
+type JsonValue = Extract<Artifact, { kind: 'intermediate' }>['value'];
+
+function jsonDefinition(value: unknown, source: string): JsonValue {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+    throw new Error(source + ' requires a config definition object.');
+  }
+
+  const ancestors = new Set<object>();
+
+  function json(entry: unknown, path: string): JsonValue {
+    if (entry === null || typeof entry === 'string' || typeof entry === 'boolean' || (typeof entry === 'number' && Number.isFinite(entry))) {
+      return entry;
+    }
+
+    if (typeof entry !== 'object' || ancestors.has(entry)) {
+      throw new Error(source + ' has a non-JSON config value at ' + path);
+    }
+
+    ancestors.add(entry);
+
+    try {
+      if (Array.isArray(entry)) {
+        return Array.from(entry, (item, index) => json(item, path + '[' + index + ']'));
+      }
+
+      const prototype: unknown = Object.getPrototypeOf(entry);
+
+      if (prototype !== Object.prototype && prototype !== null) {
+        throw new Error(source + ' has a non-JSON config value at ' + path);
+      }
+
+      return Object.fromEntries(Object.entries(entry).map(([key, item]) => [key, json(item, path + '.' + key)]));
+    } finally {
+      ancestors.delete(entry);
+    }
+  }
+
+  return json(value, 'definition');
+}
 
 /** Discover the UI declaration in its owning script graph and shape the linked resource pack. */
 export function config(): BuildPlugin {
@@ -20,7 +61,7 @@ export function config(): BuildPlugin {
 
       return {
         buildPack: {
-          artifacts: resource => ({ producesPrefixes: [group(resource)] }),
+          artifacts: resource => ({ producesPrefixes: [group(resource)], importPrefixes: ['i18n:' + resource.id + ':'] }),
           async handler(resource): Promise<Artifact[] | void> {
             const owners = api.packs.filter(pack => pack.kind === 'behavior' && pack.dependencies.includes(resource.id));
             const declarations = [];
@@ -51,10 +92,36 @@ export function config(): BuildPlugin {
 
             const [{ owner, call }] = declarations;
             const source = call.file.path + ':' + call.line + ':' + call.column;
-            const definition = await call.evaluateArgument(0);
+            const authored = await readFile(call.file.absolutePath, 'utf8');
+            const module = api.javascript.parseSync(call.file.absolutePath, authored).program;
+            const declaration = module.body.find((statement) => {
+              if (statement.type !== 'ExportDefaultDeclaration' || statement.declaration.type !== 'CallExpression') { return false; }
 
-            if (definition === null || typeof definition !== 'object' || Array.isArray(definition)) {
-              throw new Error(source + ' requires a static config definition object.');
+              const lines = authored.slice(0, statement.declaration.start).split('\n');
+
+              return lines.length === call.line && lines[lines.length - 1].length + 1 === call.column;
+            });
+            let definition: JsonValue;
+
+            if (declaration) {
+              const { value } = await this.evaluateModule(call.file, { pack: owner, minecraft: true });
+
+              if (!value || typeof value !== 'object' || !('app' in value) || value.app !== 'config' || !('definition' in value)) {
+                throw new Error(source + ' must export a Config declaration.');
+              }
+
+              definition = jsonDefinition(value.definition, source);
+            } else {
+              // Existing inline registrations with literal schemas need no module execution.
+              try {
+                definition = await call.evaluateArgument(0);
+              } catch (error) {
+                throw new Error(source + ' could not read the Config definition. Export registerConfig(...) as the default of a declaration module for computed schemas.', { cause: error });
+              }
+
+              if (definition === null || typeof definition !== 'object' || Array.isArray(definition)) {
+                throw new Error(source + ' requires a static config definition object.');
+              }
             }
 
             const registration = 'virtual:config/registration/' + resource.id;
