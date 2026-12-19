@@ -47,11 +47,11 @@
 	},
 	"devDependencies": {
 		"@bedrock-core/bds-runner": "1.0.1",
-		"@bedrock-core/builder": "1.0.0-beta.1",
+		"@bedrock-core/builder": "1.0.0-beta.2",
 		"@bedrock-core/flexbox": "^1.0.3",
-		"@bedrock-core/navigation": "^0.16.0",
+		"@bedrock-core/navigation": "^0.16.1",
 		"@bedrock-core/sync": "^2.1.0",
-		"@bedrock-core/ui-compiler": "^0.5.0",
+		"@bedrock-core/ui-compiler": "^0.5.1",
 		"@changesets/changelog-github": "^0.7.0",
 		"@changesets/cli": "3.0.3",
 		"@eslint/js": "^10.0.1",
@@ -68,7 +68,7 @@
 		"vitest": "*"
 	},
 	"resolutions": {
-		"@bedrock-core/builder": "1.0.0-beta.1",
+		"@bedrock-core/builder": "1.0.0-beta.2",
 		"@bedrock-core/db": "0.3.0",
 		"@bedrock-core/flexbox": "1.0.3",
 		"@bedrock-core/i18n": "0.4.0",
@@ -76,15 +76,15 @@
 		"@bedrock-core/ore-styled": "0.13.0",
 		"@bedrock-core/server-runtime": "0.5.0",
 		"@bedrock-core/sync": "2.1.1",
-		"@bedrock-core/ui": "0.17.0",
-		"@bedrock-core/ui-runtime": "0.17.0",
-		"@bedrock-core/ui-compiler": "0.5.0",
+		"@bedrock-core/ui": "0.17.1",
+		"@bedrock-core/ui-runtime": "0.17.1",
+		"@bedrock-core/ui-compiler": "0.5.1",
 		"@minecraft/common": "1.2.0",
 		"@minecraft/server": "2.10.0",
 		"@minecraft/server-ui": "2.2.0",
 		"@minecraft/vanilla-data": "1.26.50",
 		"typescript": "^6.0.3",
 		"vitest": "^4.1.5",
-		"@bedrock-core/navigation": "0.16.0"
+		"@bedrock-core/navigation": "0.16.1"
 	}
 }

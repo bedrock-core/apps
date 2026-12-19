@@ -51,18 +51,18 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@bedrock-core/apps-test-fixtures@workspace:packages/test-fixtures"
   dependencies:
-    "@bedrock-core/builder": "npm:1.0.0-beta.1"
+    "@bedrock-core/builder": "npm:1.0.0-beta.2"
     "@bedrock-core/config": "workspace:^"
     "@bedrock-core/db": "npm:^0.3.0"
     "@bedrock-core/guides": "workspace:^"
     "@bedrock-core/i18n": "npm:^0.4.0"
-    "@bedrock-core/navigation": "npm:^0.16.0"
+    "@bedrock-core/navigation": "npm:^0.16.1"
     "@bedrock-core/observable": "npm:^1.1.0"
     "@bedrock-core/ore-styled": "npm:^0.13.0"
     "@bedrock-core/server-runtime": "npm:^0.5.0"
-    "@bedrock-core/ui": "npm:^0.17.0"
-    "@bedrock-core/ui-compiler": "npm:^0.5.0"
-    "@bedrock-core/ui-runtime": "npm:^0.17.0"
+    "@bedrock-core/ui": "npm:^0.17.1"
+    "@bedrock-core/ui-compiler": "npm:^0.5.1"
+    "@bedrock-core/ui-runtime": "npm:^0.17.1"
     "@minecraft/common": "npm:*"
     "@minecraft/server": "npm:*"
     "@minecraft/server-gametest": "npm:1.0.0-beta.1.26.50-stable"
@@ -78,13 +78,13 @@ __metadata:
   resolution: "@bedrock-core/apps@workspace:."
   dependencies:
     "@bedrock-core/bds-runner": "npm:1.0.1"
-    "@bedrock-core/builder": "npm:1.0.0-beta.1"
+    "@bedrock-core/builder": "npm:1.0.0-beta.2"
     "@bedrock-core/config": "workspace:*"
     "@bedrock-core/flexbox": "npm:^1.0.3"
     "@bedrock-core/guides": "workspace:*"
-    "@bedrock-core/navigation": "npm:^0.16.0"
+    "@bedrock-core/navigation": "npm:^0.16.1"
     "@bedrock-core/sync": "npm:^2.1.0"
-    "@bedrock-core/ui-compiler": "npm:^0.5.0"
+    "@bedrock-core/ui-compiler": "npm:^0.5.1"
     "@changesets/changelog-github": "npm:^0.7.0"
     "@changesets/cli": "npm:3.0.3"
     "@eslint/js": "npm:^10.0.1"
@@ -121,14 +121,14 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@bedrock-core/builder@npm:1.0.0-beta.1":
-  version: 1.0.0-beta.1
-  resolution: "@bedrock-core/builder@npm:1.0.0-beta.1"
+"@bedrock-core/builder@npm:1.0.0-beta.2":
+  version: 1.0.0-beta.2
+  resolution: "@bedrock-core/builder@npm:1.0.0-beta.2"
   dependencies:
     rolldown: "npm:1.4.0"
   bin:
     bc-builder: dist/src/cli.js
-  checksum: 10c0/f6a92b063fa3bd418682415035bd622ada3b04fdece398320a60f39e29f4f5bd673e257e55dc9549c9651712499b02435152e5a71dab01b472a266073e6a79c5
+  checksum: 10c0/243ed85f7108514a87939a9245a4b671b4aecc5c85fe34031fdd7e1197fdae9c86ca508c34bdabdd43ae05ed0d8f56d53bcb5cd36945b73003cbcfda597ccdb8
   languageName: node
   linkType: hard
 
@@ -136,15 +136,15 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@bedrock-core/config@workspace:packages/config"
   dependencies:
-    "@bedrock-core/builder": "npm:1.0.0-beta.1"
+    "@bedrock-core/builder": "npm:1.0.0-beta.2"
     "@bedrock-core/db": "npm:^0.3.0"
     "@bedrock-core/i18n": "npm:^0.4.0"
-    "@bedrock-core/navigation": "npm:^0.16.0"
+    "@bedrock-core/navigation": "npm:^0.16.1"
     "@bedrock-core/observable": "npm:^1.1.0"
     "@bedrock-core/ore-styled": "npm:^0.13.0"
     "@bedrock-core/server-runtime": "npm:^0.5.0"
-    "@bedrock-core/ui": "npm:^0.17.0"
-    "@bedrock-core/ui-runtime": "npm:^0.17.0"
+    "@bedrock-core/ui": "npm:^0.17.1"
+    "@bedrock-core/ui-runtime": "npm:^0.17.1"
     "@minecraft/common": "npm:*"
     "@minecraft/server": "npm:*"
     "@minecraft/server-ui": "npm:*"
@@ -153,7 +153,7 @@ __metadata:
     typescript: "npm:*"
     vitest: "npm:*"
   peerDependencies:
-    "@bedrock-core/builder": ^1.0.0-beta.1
+    "@bedrock-core/builder": ^1.0.0-beta.2
     "@bedrock-core/i18n": ^0.3.0 || ^0.4.0
     "@bedrock-core/navigation": ^0.14.0 || ^0.15.0 || ^0.16.0
     "@bedrock-core/observable": ^1.1.0
@@ -206,14 +206,14 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@bedrock-core/guides@workspace:packages/guides"
   dependencies:
-    "@bedrock-core/builder": "npm:1.0.0-beta.1"
+    "@bedrock-core/builder": "npm:1.0.0-beta.2"
     "@bedrock-core/i18n": "npm:^0.4.0"
-    "@bedrock-core/navigation": "npm:^0.16.0"
+    "@bedrock-core/navigation": "npm:^0.16.1"
     "@bedrock-core/ore-styled": "npm:^0.13.0"
     "@bedrock-core/server-runtime": "npm:^0.5.0"
-    "@bedrock-core/ui": "npm:^0.17.0"
-    "@bedrock-core/ui-compiler": "npm:^0.5.0"
-    "@bedrock-core/ui-runtime": "npm:^0.17.0"
+    "@bedrock-core/ui": "npm:^0.17.1"
+    "@bedrock-core/ui-compiler": "npm:^0.5.1"
+    "@bedrock-core/ui-runtime": "npm:^0.17.1"
     "@minecraft/common": "npm:*"
     "@minecraft/server": "npm:*"
     "@minecraft/server-ui": "npm:*"
@@ -278,12 +278,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@bedrock-core/navigation@npm:0.16.0":
-  version: 0.16.0
-  resolution: "@bedrock-core/navigation@npm:0.16.0"
+"@bedrock-core/navigation@npm:0.16.1":
+  version: 0.16.1
+  resolution: "@bedrock-core/navigation@npm:0.16.1"
   dependencies:
     "@bedrock-core/observable": "npm:^1.1.0"
-    "@bedrock-core/ui-runtime": "npm:0.17.0"
+    "@bedrock-core/ui-runtime": "npm:0.17.1"
   peerDependencies:
     "@bedrock-core/i18n": ^0.3.0 || ^0.4.0
     "@bedrock-core/server-runtime": ^0.3.0 || ^0.4.0 || ^0.5.0
@@ -295,7 +295,7 @@ __metadata:
       optional: true
     "@bedrock-core/server-runtime":
       optional: true
-  checksum: 10c0/f2aca28124298f5fd6a9f2e09b695ad943cccd1c65d6654d4003a4f9f6d6cdf819c5e93ed7a4a843f5e16de5117fa734954dbf60728af7000b58d3cfee9d1243
+  checksum: 10c0/349d043eb7e947300ef835c3dcc9588f2c7ab6bbde4e329175f71b71663427392db60a9186300811d3dbd8c3c522c01400bba3b9ef99a14c78867d6f3815b611
   languageName: node
   linkType: hard
 
@@ -351,26 +351,26 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@bedrock-core/ui-compiler@npm:0.5.0":
-  version: 0.5.0
-  resolution: "@bedrock-core/ui-compiler@npm:0.5.0"
+"@bedrock-core/ui-compiler@npm:0.5.1":
+  version: 0.5.1
+  resolution: "@bedrock-core/ui-compiler@npm:0.5.1"
   dependencies:
     "@bedrock-core/flexbox": "npm:1.0.3"
     "@bedrock-core/i18n": "npm:^0.4.0"
-    "@bedrock-core/ui-runtime": "npm:0.17.0"
+    "@bedrock-core/ui-runtime": "npm:0.17.1"
     typescript-native: "npm:typescript@7.1.0-beta"
   peerDependencies:
-    "@bedrock-core/builder": ^1.0.0-beta.1
+    "@bedrock-core/builder": ^1.0.0-beta.2
     "@minecraft/server": ">=2.9.0 || >=2.10.0-0 || >=2.13.0-0"
     "@minecraft/server-ui": "*"
     "@minecraft/vanilla-data": 1.26.50 || 1.26.60 || 1.26.70 || 1.26.70-preview.26
-  checksum: 10c0/3b6a8a253580ab021d38dfbe16eef4fbf550efee512ee384d72b0ef3ebd0b0d8443e833b8293016b0f747c06d840fb64d4073b042f4a3739c497aeb6f37704d3
+  checksum: 10c0/57fbe3f01393e8f5f4030817739f4635350e6f2113e8e5807ba6576e8d3f2bafaee57b5a262fbff17bca8177010e34757800df2791045443745c7a6abe24ffae
   languageName: node
   linkType: hard
 
-"@bedrock-core/ui-runtime@npm:0.17.0":
-  version: 0.17.0
-  resolution: "@bedrock-core/ui-runtime@npm:0.17.0"
+"@bedrock-core/ui-runtime@npm:0.17.1":
+  version: 0.17.1
+  resolution: "@bedrock-core/ui-runtime@npm:0.17.1"
   dependencies:
     "@bedrock-core/flexbox": "npm:1.0.3"
     "@bedrock-core/i18n": "npm:^0.4.0"
@@ -383,22 +383,22 @@ __metadata:
   peerDependenciesMeta:
     vitest:
       optional: true
-  checksum: 10c0/879fb11fd70ea7887aaf4e4fe1f7089d7b0cc4210a39c06f877df30004acbdde6b53291091e883d9bf0cc2d41f8b6d63ed1fc2456247e38a471adba389a6abbd
+  checksum: 10c0/1d175edf26db8179e76be07afe2388c9dacd063bb77942db63c35d1c7f80f8fb1eb4598bc6f222f490ae133aac111eacf5c7ab442ebe92ce88cf4e76cbc90d1f
   languageName: node
   linkType: hard
 
-"@bedrock-core/ui@npm:0.17.0":
-  version: 0.17.0
-  resolution: "@bedrock-core/ui@npm:0.17.0"
+"@bedrock-core/ui@npm:0.17.1":
+  version: 0.17.1
+  resolution: "@bedrock-core/ui@npm:0.17.1"
   dependencies:
     "@bedrock-core/flexbox": "npm:1.0.3"
     "@bedrock-core/i18n": "npm:^0.4.0"
-    "@bedrock-core/navigation": "npm:0.16.0"
+    "@bedrock-core/navigation": "npm:0.16.1"
     "@bedrock-core/ore-styled": "npm:0.13.0"
-    "@bedrock-core/ui-compiler": "npm:0.5.0"
-    "@bedrock-core/ui-runtime": "npm:0.17.0"
+    "@bedrock-core/ui-compiler": "npm:0.5.1"
+    "@bedrock-core/ui-runtime": "npm:0.17.1"
   peerDependencies:
-    "@bedrock-core/builder": ^1.0.0-beta.1
+    "@bedrock-core/builder": ^1.0.0-beta.2
     "@minecraft/server": ">=2.9.0 || >=2.10.0-0 || >=2.13.0-0"
     "@minecraft/server-ui": "*"
     "@minecraft/vanilla-data": 1.26.50 || 1.26.60 || 1.26.70 || 1.26.70-preview.26
@@ -411,7 +411,7 @@ __metadata:
       optional: true
     eslint-plugin-react-hooks:
       optional: true
-  checksum: 10c0/a7e6aac90ea23bd65d2bfb4d01fd46e07bb1e1dba8eb23811704da729c45f20cd7bc3341e698df8a367b7b191cc1f36bda1e6dea6a2dca766afb1e5df6167e7b
+  checksum: 10c0/d7f2607e28313df84b8dde411327b1c08e18371412bb635a4a8f7146924a4ea3417ba012756d60669674bc183b57e496d6b65d1d809bb783df75227213b6c040
   languageName: node
   linkType: hard
 
