@@ -1,5 +1,11 @@
 # @bedrock-core/config
 
+## 0.6.2
+
+### Patch Changes
+
+- [`b44ea32`](https://github.com/bedrock-core/apps/commit/b44ea32b582edb6e0195e7c974cbbc5b1daf9668) Thanks [@drav0011](https://github.com/drav0011)! - Compile computed settings and typed translation keys directly from inline, named and default `registerConfig` calls, including calls inside registration functions.
+
 ## 0.6.1
 
 ### Patch Changes
